@@ -14163,6 +14163,9 @@ button.np-pp-cell:hover { background: rgba(255, 255, 255, 0.05); }
 .adm-fin-table td { padding:12px 10px; border-bottom:1px solid var(--line); color:var(--ink); vertical-align:top; }
 .adm-fin-table tr:last-child td { border-bottom:none; }
 .adm-fin-table .num { text-align:right; font-variant-numeric:tabular-nums; font-weight:700; }
+.adm-fin-scroll { max-height:560px; overflow-y:auto; }
+.adm-fin-scroll .adm-fin-table thead th { position:sticky; top:0; background:var(--card-bg-strong); z-index:1; }
+.adm-fin-idx { color:var(--muted); font-variant-numeric:tabular-nums; width:36px; }
 .adm-fin-sub { display:block; font-size:.78rem; color:var(--muted); margin-top:2px; }
 .adm-fin-foot { font-size:.78rem; color:var(--muted); margin:4px 0 0; }
 .adm-fin-help { font-size:.84rem; color:var(--muted); margin:0 0 12px; line-height:1.5; }

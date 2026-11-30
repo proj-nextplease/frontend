@@ -2713,18 +2713,20 @@ export function AdminB2bReviewPage() {
           )}
         </div>
 
-        <p className="adm-section-label">Giao dịch gần nhất</p>
+        <p className="adm-section-label">Tất cả lượt nạp tiền thật ({recent.length})</p>
         <div className="adm-card adm-fade-item">
           {recent.length === 0 ? (
             <p style={{ color: 'var(--muted)', margin: 0 }}>Chưa có lượt nạp tiền thật nào.</p>
           ) : (
+            <div className="adm-fin-scroll">
             <table className="adm-fin-table">
               <thead>
-                <tr><th>Thời gian</th><th>Người nạp</th><th>Cổng</th><th className="num">Số tiền</th></tr>
+                <tr><th>#</th><th>Thời gian</th><th>Người nạp</th><th>Cổng</th><th className="num">Số tiền</th></tr>
               </thead>
               <tbody>
-                {recent.map((r) => (
+                {recent.map((r, i) => (
                   <tr key={r.id}>
+                    <td className="adm-fin-idx">{recent.length - i}</td>
                     <td>{r.paidAt ? new Date(r.paidAt).toLocaleString('vi-VN') : '—'}</td>
                     <td>
                       <strong>{r.userName}</strong>
@@ -2736,6 +2738,7 @@ export function AdminB2bReviewPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           )}
         </div>
         <p className="adm-section-label">Tài khoản test</p>
