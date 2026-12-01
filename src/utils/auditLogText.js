@@ -47,12 +47,39 @@ export function parseAuditMetadata(raw) {
 }
 
 const quote = (s) => `“${s}”`;
+
+/* “A”, “B”, “C” và 2 mục khác */
+function quoteList(items, max = 3) {
+  const list = Array.isArray(items) ? items.filter(Boolean) : [];
+  const shown = list.slice(0, max).map(quote).join(', ');
+  return list.length > max ? `${shown} và ${list.length - max} mục khác` : shown;
+}
+
+function skillsTitle(m) {
+  const added = Array.isArray(m.added) ? m.added : [];
+  const removed = Array.isArray(m.removed) ? m.removed : [];
+  const parts = [];
+  if (added.length) parts.push(`thêm ${quoteList(added)}`);
+  if (removed.length) parts.push(`bỏ ${quoteList(removed)}`);
+  return parts.length ? `Cập nhật năng lực: ${parts.join('; ')}` : 'Cập nhật thông tin năng lực';
+}
 const roleLabel = (r) => ROLE_LABELS[String(r || '').toUpperCase()] || r;
 
 /* Mỗi mục trả về { title, tone } từ metadata; details thêm sau ở describeAuditLog. */
 const ACTIONS = {
   'user.logged_in': () => ({ title: 'Đăng nhập vào hệ thống', tone: 'neutral' }),
   'user.logged_out': () => ({ title: 'Đăng xuất khỏi hệ thống', tone: 'neutral' }),
+  'profile.created': () => ({ title: 'Tạo hồ sơ cá nhân', tone: 'success' }),
+  'profile.skills_updated': (m) => ({ title: skillsTitle(m), tone: 'neutral' }),
+  'profile.experience_added': (m) => {
+    const name = [m.title, m.organization].filter(Boolean).join(' · ');
+    return { title: name ? `Thêm dự án / kinh nghiệm ${quote(name)}` : 'Thêm dự án / kinh nghiệm', tone: 'neutral' };
+  },
+  'profile.completed': () => ({ title: 'Hoàn thiện portfolio', tone: 'success' }),
+  'portfolio.published': (m) => ({
+    title: m.first_export ? 'Xuất bản portfolio lần đầu' : 'Cập nhật bản xuất bản portfolio',
+    tone: 'success',
+  }),
   'candidate.registered': () => ({ title: 'Đăng ký tài khoản ứng viên', tone: 'success' }),
   'candidate.jit_provisioned': () => ({ title: 'Tài khoản được tạo tự động ở lần đăng nhập đầu tiên', tone: 'success' }),
   'company.registered': (m) => ({
@@ -143,6 +170,11 @@ const DETAIL_FIELDS = [
   ['student_email', 'Email sinh viên'],
   ['company_type', 'Loại tổ chức', (v) => ({ SME: 'Doanh nghiệp SME', CLUB: 'Câu lạc bộ', STARTUP: 'Startup', AGENCY: 'Agency', ENTERPRISE: 'Doanh nghiệp lớn', SCHOOL: 'Trường học' }[v] || v)],
   ['ip_address', 'Địa chỉ mạng (IP)'],
+  ['total', 'Tổng số năng lực'],
+  ['skills', 'Số năng lực'],
+  ['experiences', 'Số dự án / kinh nghiệm'],
+  ['fee_np', 'Phí (Điểm)'],
+  ['public_url', 'Đường dẫn công khai'],
 ];
 
 /**
