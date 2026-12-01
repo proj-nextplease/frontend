@@ -36,6 +36,8 @@ import {
 } from '../api/adminApi.js';
 import { getJobDetail } from '../api/jobApi.js';
 import { describeAuditLog, auditLogSearchText } from '../utils/auditLogText.js';
+import { EXPORT_RANGES, buildAuditSheets, exportFileName, filterByRange } from '../utils/auditLogExport.js';
+import { buildXlsx, downloadBlob } from '../utils/xlsxWriter.js';
 import { formatVnd } from '../utils/financeFormat.js';
 import { dailySignups, monthlySignups, countBy, userGroup } from '../utils/adminUserStats.js';
 import { getAllVerificationSubmissions, approveCredential, rejectCredential, getCredentialProofImages } from '../api/credentialApi.js';
@@ -1693,6 +1695,10 @@ export function AdminB2bReviewPage() {
   const [logs, setLogs] = useState([]);
   const [filteredLogs, setFilteredLogs] = useState([]);
   const [searchLogQuery, setSearchLogQuery] = useState('');
+  const [logExportOpen, setLogExportOpen] = useState(false);
+  const [logExportRange, setLogExportRange] = useState('30');
+  const [logExporting, setLogExporting] = useState(false);
+  const [logExportError, setLogExportError] = useState('');
 
   /* ─── State for Custom Validations ─── */
   const [rejectReasonError, setRejectReasonError] = useState('');
@@ -5350,6 +5356,79 @@ export function AdminB2bReviewPage() {
   /* ───────────────────────────────────────────────
      Audit Logs Tab Component View
   ─────────────────────────────────────────────── */
+  async function handleExportLogs(rows, meta) {
+    setLogExporting(true);
+    setLogExportError('');
+    try {
+      const blob = await buildXlsx(buildAuditSheets(rows, meta));
+      downloadBlob(blob, exportFileName(auditLogTab));
+      setLogExportOpen(false);
+    } catch (err) {
+      console.error(err);
+      setLogExportError('Không tạo được file. Vui lòng thử lại.');
+    } finally {
+      setLogExporting(false);
+    }
+  }
+
+  function renderLogExportModal() {
+    const scopeLabel = { ALL: 'Tất cả', ADMIN: 'Admin', PARTNER: 'Đối tác', CANDIDATE: 'Ứng viên', SYSTEM: 'Hệ thống' }[auditLogTab] || 'Tất cả';
+    const range = EXPORT_RANGES.find((r) => r.key === logExportRange) || EXPORT_RANGES[1];
+    const rows = filterByRange(filteredLogs, range.days);
+    const close = () => !logExporting && setLogExportOpen(false);
+    return (
+      <div className="modal-overlay" style={{ zIndex: 3000 }} onClick={(e) => e.target === e.currentTarget && close()}>
+        <div className="custom-confirm-card" style={{ alignItems: 'stretch', textAlign: 'left', maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+          <h3 style={{ margin: '0 0 6px', fontSize: '1.15rem', color: 'var(--ink)' }}>Xuất nhật ký ra Excel</h3>
+          <p style={{ margin: '0 0 16px', color: 'var(--muted)', fontSize: '0.88rem', lineHeight: 1.5 }}>
+            Nhóm: <strong>{scopeLabel}</strong>
+            {searchLogQuery.trim() ? <> · Từ khoá: <strong>{searchLogQuery.trim()}</strong></> : null}
+            <br />Đổi nhóm hoặc từ khoá ở thanh lọc phía trên trước khi xuất.
+          </p>
+
+          <p style={{ margin: '0 0 8px', fontWeight: 700, fontSize: '0.9rem', color: 'var(--ink)' }}>Khoảng thời gian</p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
+            {EXPORT_RANGES.map((r) => (
+              <label key={r.key} style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--ink)' }}>
+                <input
+                  type="radio"
+                  name="log-export-range"
+                  checked={logExportRange === r.key}
+                  onChange={() => setLogExportRange(r.key)}
+                />
+                <span style={{ flex: 1 }}>{r.label}</span>
+                <span style={{ color: 'var(--muted)' }}>{filterByRange(filteredLogs, r.days).length} dòng</span>
+              </label>
+            ))}
+          </div>
+
+          <p style={{ margin: '0 0 16px', color: 'var(--muted)', fontSize: '0.82rem', lineHeight: 1.5 }}>
+            File .xlsx gồm: <strong>Tổng quan</strong> (bảng số liệu và biểu đồ), <strong>Theo người dùng</strong> (mỗi người một dòng)
+            và một sheet cho mỗi nhóm (Ứng viên, Đối tác…), trong đó hoạt động được gom theo từng người.
+            Chỉ xuất các dòng đang tải trên trang (tối đa 3000 dòng mới nhất).
+          </p>
+
+          {logExportError && <p style={{ margin: '0 0 12px', color: '#dc2626', fontSize: '0.88rem' }}>{logExportError}</p>}
+
+          <div style={{ display: 'flex', gap: '12px' }}>
+            <button type="button" className="button secondary-button" style={{ flex: 1, justifyContent: 'center' }} onClick={close} disabled={logExporting}>
+              Hủy
+            </button>
+            <button
+              type="button"
+              className="button primary-button"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => handleExportLogs(rows, { scopeLabel, rangeLabel: range.label })}
+              disabled={logExporting || rows.length === 0}
+            >
+              <DownloadIcon size={16} /> {logExporting ? 'Đang tạo file...' : `Tải ${rows.length} dòng`}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   function renderAuditLogs() {
     const AUDIT_LOG_TABS = [
       { key: 'ALL', label: 'Tất cả' },
@@ -5434,7 +5513,18 @@ export function AdminB2bReviewPage() {
               onChange={(e) => setSearchLogQuery(e.target.value)}
             />
           </div>
+
+          <button
+            type="button"
+            className="button secondary-button"
+            onClick={() => { setLogExportError(''); setLogExportOpen(true); }}
+            disabled={filteredLogs.length === 0}
+          >
+            <DownloadIcon size={16} /> Xuất Excel
+          </button>
         </div>
+
+        {logExportOpen && renderLogExportModal()}
 
         {/* Grouped Accordion List */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
