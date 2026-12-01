@@ -117,7 +117,9 @@ const ADMIN_BASE_PATH = '/nextplease-admin-portal/b2b-reviews';
 const SIDEBAR_TABS = [
   { key: 'OVERVIEW', route: 'overview', label: 'Tổng quan hệ thống', icon: BarChart2 },
   { key: 'FINANCE', route: 'finance', label: 'Tài chính', icon: Wallet },
-  { key: 'ANALYTICS', route: 'ga4', label: 'GA4 · Hành vi web', icon: ChartLine },
+  // Tạm ẩn khỏi menu (hidden): số liệu mới ghi nhận từ ngày deploy. Web vẫn ghi sự kiện;
+  // muốn hiện lại thì bỏ cờ hidden. Vẫn mở được bằng đường dẫn .../b2b-reviews/ga4.
+  { key: 'ANALYTICS', route: 'ga4', label: 'GA4 · Hành vi web', icon: ChartLine, hidden: true },
   { key: 'USERS', route: 'users', label: 'Quản lý người dùng', icon: Users },
   {
     key: 'B2B_REVIEWS', route: 'b2b-partners', label: 'Duyệt đối tác B2B', icon: Building, badgeCount: true,
@@ -7135,7 +7137,7 @@ export function AdminB2bReviewPage() {
               }
             >
               <SideNavSection isHeaderHidden>
-                {SIDEBAR_TABS.map((tab) => {
+                {SIDEBAR_TABS.filter((tab) => !tab.hidden).map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.key;
                 const hasSubItems = tab.subItems && tab.subItems.length > 0;
