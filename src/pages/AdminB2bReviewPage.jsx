@@ -37,6 +37,7 @@ import {
 import { getJobDetail } from '../api/jobApi.js';
 import { describeAuditLog, auditLogSearchText } from '../utils/auditLogText.js';
 import { formatVnd } from '../utils/financeFormat.js';
+import { dailySignups, monthlySignups, countBy, userGroup } from '../utils/adminUserStats.js';
 import { getAllVerificationSubmissions, approveCredential, rejectCredential, getCredentialProofImages } from '../api/credentialApi.js';
 import {
   AlertCircle,
@@ -3124,6 +3125,21 @@ export function AdminB2bReviewPage() {
 
     const activePercentage = totalUsers > 0 ? Math.round((activeStatusCount / totalUsers) * 100) : 0;
 
+    /* Biểu đồ: tính từ chính danh sách đã tải. Đăng ký mới đếm cả tài khoản đã xoá
+       (họ đã từng đăng ký); phân loại chỉ đếm tài khoản đang sống. */
+    const signupDaily = dailySignups(users, 30);
+    const signup30d = signupDaily.reduce((sum, p) => sum + p.count, 0);
+    const monthLabelU = (m) => { const [y, mm] = m.split('-'); return `Tháng ${Number(mm)}/${y}`; };
+    const signupMonthly = monthlySignups(users, 6).map((m) => ({ label: monthLabelU(m.month), value: m.count, color: '#0066cc' }));
+    const GROUP_META = {
+      CANDIDATE: { label: 'Ứng viên', color: '#0066cc' },
+      BUSINESS: { label: 'Doanh nghiệp (SME)', color: '#ff9500' },
+      CLUB: { label: 'Câu lạc bộ', color: '#5e5ce6' },
+      ADMIN: { label: 'Quản trị viên', color: '#8e8e93' },
+      OTHER: { label: 'Chưa có vai trò', color: '#c7c7cc' },
+    };
+    const groupData = countBy(liveUsers, userGroup).map((g) => ({ label: GROUP_META[g.key].label, value: g.count, color: GROUP_META[g.key].color }));
+
     // Pagination Calculations
     const totalPages = Math.ceil(filteredUsers.length / USERS_PER_PAGE);
     const paginatedUsers = filteredUsers.slice(
@@ -3182,6 +3198,25 @@ export function AdminB2bReviewPage() {
               <div style={{ height: '6px', background: 'var(--surface-soft)', borderRadius: '3px', width: '100%', overflow: 'hidden' }}>
                 <div style={{ height: '100%', background: '#16a34a', width: `${activePercentage}%`, borderRadius: '3px' }} />
               </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Biểu đồ người dùng */}
+        <div className="adm-ov">
+          <p className="adm-section-label">Đăng ký mới</p>
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Tài khoản đăng ký 30 ngày gần nhất · {signup30d} tài khoản</h3></div>
+            <TrendChart points={signupDaily} labelEvery={5} />
+          </div>
+          <div className="adm-grid-2">
+            <div className="adm-card adm-fade-item">
+              <div className="adm-card-head"><h3>Đăng ký theo tháng (6 tháng)</h3></div>
+              <BarList data={signupMonthly} />
+            </div>
+            <div className="adm-card adm-fade-item">
+              <div className="adm-card-head"><h3>Phân loại tài khoản</h3></div>
+              <BarList data={groupData} />
             </div>
           </div>
         </div>
