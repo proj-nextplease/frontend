@@ -39,7 +39,7 @@ import { describeAuditLog, auditLogSearchText } from '../utils/auditLogText.js';
 import { EXPORT_RANGES, buildAuditSheets, exportFileName, filterByRange } from '../utils/auditLogExport.js';
 import { buildXlsx, downloadBlob } from '../utils/xlsxWriter.js';
 import { formatVnd } from '../utils/financeFormat.js';
-import { dailySignups, monthlySignups, countBy, userGroup } from '../utils/adminUserStats.js';
+import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup } from '../utils/adminUserStats.js';
 import { getAllVerificationSubmissions, approveCredential, rejectCredential, getCredentialProofImages } from '../api/credentialApi.js';
 import {
   AlertCircle,
@@ -1457,7 +1457,7 @@ function BarList({ data, suffix = '', onSelect, selectedKey }) {
   );
 }
 
-function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 'người dùng mới', formatValue = (v) => v, labelEvery = 1 }) {
+function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 'người dùng mới', formatValue = (v) => v, labelEvery = 1, onPointClick, selectedDate }) {
   const [wrapRef, width] = useElementWidth(640);
   const [mounted, setMounted] = useState(false);
   const [hoverIdx, setHoverIdx] = useState(null);
@@ -1523,9 +1523,19 @@ function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 
         {coords.map((c, i) => (
           <circle
             key={i} cx={c[0]} cy={c[1]} r="3.5" fill={color}
-            className={`adm-trend-dot ${mounted ? 'in' : ''} ${hoverIdx === i ? 'hovered' : ''}`}
+            className={`adm-trend-dot ${mounted ? 'in' : ''} ${hoverIdx === i || points[i].date === selectedDate ? 'hovered' : ''}`}
             style={{ transitionDelay: mounted ? `${650 + i * 45}ms` : '0ms' }}
             onMouseEnter={() => setHoverIdx(i)}
+          />
+        ))}
+        {/* Bấm được: mỗi ngày là một cột trong suốt cao hết biểu đồ, dễ trúng hơn chấm 3,5px. */}
+        {onPointClick && coords.map((c, i) => (
+          <rect
+            key={`hit-${i}`}
+            x={c[0] - Math.max(stepX, 8) / 2} y={pad} width={Math.max(stepX, 8)} height={innerH}
+            fill="transparent" style={{ cursor: 'pointer' }}
+            onMouseEnter={() => setHoverIdx(i)}
+            onClick={() => onPointClick(points[i])}
           />
         ))}
         {points.map((p, i) => ((i % labelEvery === 0 || i === points.length - 1) ? (
@@ -1536,6 +1546,7 @@ function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 
         <div className="adm-trend-tooltip" style={{ left: `${(coords[hoverIdx][0] / width) * 100}%`, top: `${(coords[hoverIdx][1] / height) * 100}%` }}>
           <strong>{formatValue(points[hoverIdx].count)}</strong> {unit}
           <span>{points[hoverIdx].date}</span>
+          {onPointClick && points[hoverIdx].count > 0 && <span>Bấm để xem danh sách</span>}
         </div>
       )}
     </div>
@@ -1695,6 +1706,10 @@ export function AdminB2bReviewPage() {
   const [logs, setLogs] = useState([]);
   const [filteredLogs, setFilteredLogs] = useState([]);
   const [searchLogQuery, setSearchLogQuery] = useState('');
+  const [signupFrom, setSignupFrom] = useState(() => defaultSignupFrom());
+  const [signupToday] = useState(() => vnDate(Date.now()));
+  const [signupDay, setSignupDay] = useState(null);
+  const [signupTo, setSignupTo] = useState(signupToday);
   const [logExportOpen, setLogExportOpen] = useState(false);
   const [logExportRange, setLogExportRange] = useState('30');
   const [logExporting, setLogExporting] = useState(false);
@@ -3133,8 +3148,19 @@ export function AdminB2bReviewPage() {
 
     /* Biểu đồ: tính từ chính danh sách đã tải. Đăng ký mới đếm cả tài khoản đã xoá
        (họ đã từng đăng ký); phân loại chỉ đếm tài khoản đang sống. */
-    const signupDaily = dailySignups(users, 30);
-    const signup30d = signupDaily.reduce((sum, p) => sum + p.count, 0);
+    const signupDaily = signupsInRange(users, signupFrom, signupTo);
+    const signupTotal = signupDaily.reduce((sum, p) => sum + p.count, 0);
+    const signupLabelEvery = Math.max(1, Math.ceil(signupDaily.length / 10));
+    const fmtDay = (d) => { const [y, m, dd] = d.split('-'); return `${dd}/${m}/${y}`; };
+    const signupRangeText = signupDaily.length
+      ? `${fmtDay(signupDaily[0].date)} – ${fmtDay(signupDaily[signupDaily.length - 1].date)}`
+      : '';
+    const todayVn = signupToday;
+    const signupDayUsers = signupDay
+      ? users.filter((u) => vnDate(u.createdAt) === signupDay)
+        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+      : [];
+    const vnTime = (v) => new Date(new Date(v).getTime() + 7 * 3600 * 1000).toISOString().slice(11, 16);
     const monthLabelU = (m) => { const [y, mm] = m.split('-'); return `Tháng ${Number(mm)}/${y}`; };
     const signupMonthly = monthlySignups(users, 6).map((m) => ({ label: monthLabelU(m.month), value: m.count, color: '#0066cc' }));
     const GROUP_META = {
@@ -3212,8 +3238,59 @@ export function AdminB2bReviewPage() {
         <div className="adm-ov">
           <p className="adm-section-label">Đăng ký mới</p>
           <div className="adm-card adm-fade-item">
-            <div className="adm-card-head"><h3>Tài khoản đăng ký 30 ngày gần nhất · {signup30d} tài khoản</h3></div>
-            <TrendChart points={signupDaily} labelEvery={5} />
+            <div className="adm-card-head adm-signup-head">
+              <h3>Tài khoản đăng ký {signupRangeText} · {signupTotal} tài khoản</h3>
+              <div className="adm-signup-range">
+                <label>
+                  Từ
+                  <input type="date" value={signupFrom} max={signupTo || todayVn} onChange={(e) => e.target.value && setSignupFrom(e.target.value)} />
+                </label>
+                <label>
+                  Đến
+                  <input type="date" value={signupTo} min={signupFrom} max={todayVn} onChange={(e) => e.target.value && setSignupTo(e.target.value)} />
+                </label>
+                <button
+                  type="button"
+                  className="adm-ga-range-btn"
+                  onClick={() => { setSignupFrom(defaultSignupFrom()); setSignupTo(todayVn); }}
+                >
+                  Mặc định
+                </button>
+              </div>
+            </div>
+            <TrendChart
+              points={signupDaily}
+              labelEvery={signupLabelEvery}
+              selectedDate={signupDay}
+              onPointClick={(p) => setSignupDay((cur) => (cur === p.date || p.count === 0 ? null : p.date))}
+            />
+            {signupDay && (
+              <div className="adm-signup-day">
+                <div className="adm-signup-day-head">
+                  <strong>Đăng ký ngày {fmtDay(signupDay)} · {signupDayUsers.length} tài khoản</strong>
+                  <button type="button" className="adm-ga-range-btn" onClick={() => setSignupDay(null)}>Đóng</button>
+                </div>
+                <ul className="adm-signup-day-list">
+                  {signupDayUsers.map((u) => {
+                    const g = GROUP_META[userGroup(u)];
+                    const deleted = isDeleted(u);
+                    return (
+                      <li key={u.id || u.email}>
+                        <button type="button" onClick={() => setSelectedUserDetail(u)} title="Xem chi tiết tài khoản">
+                          <span className="adm-signup-day-time">{vnTime(u.createdAt)}</span>
+                          <span className="adm-signup-day-name">
+                            {u.displayName || '—'}
+                            <small>{u.email}</small>
+                          </span>
+                          <span className="adm-signup-day-tag" style={{ color: g.color }}>{g.label}</span>
+                          {deleted && <span className="adm-signup-day-tag deleted">Đã xoá</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
           </div>
           <div className="adm-grid-2">
             <div className="adm-card adm-fade-item">

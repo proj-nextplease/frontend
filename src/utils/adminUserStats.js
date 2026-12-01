@@ -45,6 +45,35 @@ export function dailySignups(users, days, now = Date.now()) {
   return out;
 }
 
+/** Ngày mặc định bắt đầu biểu đồ đăng ký: 01/10 của năm hiện tại (trước tháng 10 thì lấy năm trước). */
+export function defaultSignupFrom(now = Date.now()) {
+  const [y, m] = vnDate(now).split('-').map(Number);
+  return `${m >= 10 ? y : y - 1}-10-01`;
+}
+
+/**
+ * Số đăng ký mỗi ngày từ `from` tới `to` (chuỗi 'YYYY-MM-DD', tính cả hai đầu).
+ * Ngày đảo ngược thì tự đổi chỗ; khoảng quá dài bị cắt còn 731 ngày gần `to` nhất.
+ */
+export function signupsInRange(users, from, to) {
+  let a = Date.parse(`${from}T00:00:00Z`);
+  let b = Date.parse(`${to}T00:00:00Z`);
+  if (Number.isNaN(a) || Number.isNaN(b)) return [];
+  if (a > b) [a, b] = [b, a];
+  a = Math.max(a, b - 730 * DAY_MS);
+  const counts = new Map();
+  for (const u of users) {
+    const d = vnDate(u.createdAt);
+    if (d) counts.set(d, (counts.get(d) || 0) + 1);
+  }
+  const out = [];
+  for (let t = a; t <= b; t += DAY_MS) {
+    const d = new Date(t).toISOString().slice(0, 10);
+    out.push({ date: d, count: counts.get(d) || 0 });
+  }
+  return out;
+}
+
 /** Số đăng ký mỗi tháng trong `months` tháng gần nhất: [{ month: 'YYYY-MM', count }]. */
 export function monthlySignups(users, months, now = Date.now()) {
   const counts = new Map();
