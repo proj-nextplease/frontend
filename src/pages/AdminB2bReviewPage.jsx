@@ -19,6 +19,7 @@ import {
   getAdminJobs,
   getAdminAuditLogs,
   getAdminFinance,
+  getAdminAnalytics,
   addFinanceTestAccount,
   removeFinanceTestAccount,
   approveJob,
@@ -88,6 +89,16 @@ import {
   Wallet,
   GripVertical,
 } from 'lucide-react';
+import {
+  ChartLine,
+  MousePointerClick,
+  Timer as TimerIcon,
+  ScrollText,
+  Download as DownloadIcon,
+  CirclePlay,
+  Eye as EyeIcon,
+  Percent as PercentIcon,
+} from 'lucide-react';
 import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral';
 import { AppShell } from '@astryxdesign/core/AppShell';
@@ -106,6 +117,7 @@ const ADMIN_BASE_PATH = '/nextplease-admin-portal/b2b-reviews';
 const SIDEBAR_TABS = [
   { key: 'OVERVIEW', route: 'overview', label: 'Tổng quan hệ thống', icon: BarChart2 },
   { key: 'FINANCE', route: 'finance', label: 'Tài chính', icon: Wallet },
+  { key: 'ANALYTICS', route: 'ga4', label: 'GA4 · Hành vi web', icon: ChartLine },
   { key: 'USERS', route: 'users', label: 'Quản lý người dùng', icon: Users },
   {
     key: 'B2B_REVIEWS', route: 'b2b-partners', label: 'Duyệt đối tác B2B', icon: Building, badgeCount: true,
@@ -1635,6 +1647,8 @@ export function AdminB2bReviewPage() {
   const [testEmailDraft, setTestEmailDraft] = useState('');
   const [testAccountBusy, setTestAccountBusy] = useState(false);
   const [selectedOutcome, setSelectedOutcome] = useState(null);
+  const [analytics, setAnalytics] = useState(null);
+  const [analyticsDays, setAnalyticsDays] = useState(30);
 
   /* ─── State for Users ─── */
   const [users, setUsers] = useState([]);
@@ -1931,6 +1945,10 @@ export function AdminB2bReviewPage() {
         const data = await getAdminFinance();
         if (isStale()) return;
         setFinance(data);
+      } else if (tabKey === 'ANALYTICS') {
+        const data = await getAdminAnalytics(analyticsDays);
+        if (isStale()) return;
+        setAnalytics(data);
       } else if (tabKey === 'USERS') {
         const data = await getAdminUsers();
         if (isStale()) return;
@@ -1982,7 +2000,7 @@ export function AdminB2bReviewPage() {
   useEffect(() => {
     fetchTabData(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, tabSlug, b2bSubTab]);
+  }, [activeTab, tabSlug, b2bSubTab, analyticsDays]);
 
   /* ─── Filtering & Searching logic ─── */
   // 1. B2B Filter
@@ -2590,6 +2608,185 @@ export function AdminB2bReviewPage() {
     } finally {
       setTestAccountBusy(false);
     }
+  }
+
+  function renderAnalytics() {
+    const a = analytics;
+    const ranges = [7, 30, 90];
+    const fmtDuration = (sec) => {
+      const total = Math.round(sec || 0);
+      if (total < 60) return `${total} giây`;
+      const m = Math.floor(total / 60);
+      const r = total % 60;
+      return r ? `${m} phút ${r} giây` : `${m} phút`;
+    };
+    const rangePicker = (
+      <div className="adm-ga-range" role="group" aria-label="Khoảng thời gian">
+        {ranges.map((d) => (
+          <button
+            key={d}
+            type="button"
+            className={`adm-ga-range-btn ${analyticsDays === d ? 'active' : ''}`}
+            onClick={() => setAnalyticsDays(d)}
+          >
+            {d} ngày
+          </button>
+        ))}
+      </div>
+    );
+    if (!a) {
+      return (
+        <div className="adm-ov adm-fade-in-slide">
+          {rangePicker}
+          <p style={{ color: 'var(--muted)' }}>Chưa có số liệu hành vi web.</p>
+        </div>
+      );
+    }
+    const scroll90 = (a.scroll || []).find((x) => x.percent === 90);
+    const kpis = [
+      { label: 'Page Views', value: a.pageViews, icon: EyeIcon, color: '#0066cc', hint: `${a.users} người dùng · ${a.sessions} phiên · ${a.pageViewsPerSession} trang/phiên`, accent: true },
+      { label: 'Average Engagement Time', text: fmtDuration(a.avgEngagementSecPerUser), icon: TimerIcon, color: '#5e5ce6', hint: `Mỗi người dùng · mỗi phiên ${fmtDuration(a.avgEngagementSecPerSession)}` },
+      { label: 'Scroll Depth', value: Math.round(scroll90?.ratePct || 0), suffix: '%', icon: ScrollText, color: '#32ade6', hint: `Lượt xem trang cuộn tới 90% (${scroll90?.count || 0} lượt)` },
+      { label: 'Click Events', value: a.clicks, icon: MousePointerClick, color: '#ff9500', hint: 'Lượt nhấn nút và liên kết' },
+      { label: 'File Downloads', value: a.fileDownloads, icon: DownloadIcon, color: '#16a34a', hint: 'Tải file và xuất portfolio' },
+      { label: 'Video Engagement', value: a.videoStarts, icon: CirclePlay, color: '#ff3b30', hint: `Lượt phát video · ${a.videoCompletes} lượt xem hết` },
+      { label: 'Engagement Rate', value: Math.round(a.engagementRatePct || 0), suffix: '%', icon: PercentIcon, color: '#34c759', hint: `${a.engagedSessions}/${a.sessions} phiên có tương tác` },
+    ];
+    const dailyPoints = (a.daily || []).map((d) => ({ date: d.date, count: d.pageViews }));
+    const scrollData = (a.scroll || []).map((x) => ({ label: `Cuộn tới ${x.percent}% · ${x.count} lượt`, value: Math.round(x.ratePct || 0), color: '#32ade6' }));
+    const clickData = (a.topClicks || []).map((c) => ({ label: c.label, value: c.count, color: '#ff9500' }));
+    const downloadData = (a.downloads || []).map((c) => ({ label: c.label, value: c.count, color: '#16a34a' }));
+    const pages = a.topPages || [];
+    const videos = a.videos || [];
+    const since = a.trackingSince ? new Date(a.trackingSince).toLocaleString('vi-VN') : null;
+    const definitions = [
+      ['Page Views', 'Số lượt xem trang', 'Mỗi lần mở một trang (kể cả chuyển trang trong app) tính 1 lượt.'],
+      ['Average Engagement Time', 'Thời gian tương tác trung bình', 'Tổng thời gian tab đang hiển thị trên màn hình, chia cho số người dùng.'],
+      ['Scroll Depth', 'Độ sâu cuộn trang', 'Tỉ lệ lượt xem trang cuộn tới 25/50/75/90% chiều dài trang.'],
+      ['Click Events', 'Lượt nhấn vào các thành phần', 'Nhấn nút hoặc liên kết, ghi theo chữ trên nút.'],
+      ['File Downloads', 'Lượt tải tài liệu', 'Nhấn liên kết tải file (pdf, docx, ảnh…) và xuất portfolio thành website.'],
+      ['Video Engagement', 'Mức độ tương tác video', 'Số lượt bắt đầu phát và số lượt xem hết video.'],
+      ['Engagement Rate', 'Tỷ lệ phiên có tương tác', 'Phiên kéo dài từ 10 giây hoặc có từ 2 lượt xem trang, chia tổng số phiên (theo GA4).'],
+    ];
+
+    return (
+      <div className="adm-ov adm-fade-in-slide">
+        <div className="adm-ga-top">
+          <div className="adm-fin-note" style={{ flex: 1 }}>
+            {since
+              ? <>Tự ghi nhận trên web fonlio từ {since}. </>
+              : <>Chưa có sự kiện nào. Số liệu bắt đầu được ghi nhận sau khi bản này được deploy. </>}
+            Không tính trang admin và tài khoản admin. Không lưu tên, email hay IP: người dùng được đếm theo mã trình duyệt ngẫu nhiên, phiên hết hạn sau 30 phút không hoạt động như GA4.
+            Khoảng đang xem: {a.from} đến {a.to}.
+          </div>
+          {rangePicker}
+        </div>
+
+        <p className="adm-section-label">Engagement</p>
+        <div className="adm-kpi-grid">
+          {kpis.map((c, i) => {
+            const Icon = c.icon;
+            return (
+              <div key={c.label} className={`adm-kpi-card ${c.accent ? 'accent' : ''}`} style={{ '--kpi': c.color, animationDelay: `${i * 55}ms` }}>
+                <span className="adm-kpi-ico"><Icon size={17} /></span>
+                <div className="adm-kpi-body">
+                  <span className="adm-kpi-label">{c.label}</span>
+                  <div className="adm-kpi-valrow">
+                    <div className="adm-kpi-value">{c.text ?? <CountUp value={c.value ?? 0} suffix={c.suffix || ''} />}</div>
+                  </div>
+                  <span className="adm-kpi-hint">{c.hint}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="adm-section-label">Xu hướng</p>
+        <div className="adm-card adm-fade-item">
+          <div className="adm-card-head"><h3>Lượt xem trang {a.days} ngày gần nhất</h3></div>
+          <TrendChart points={dailyPoints} color="#0066cc" unit="lượt xem" labelEvery={a.days > 30 ? 15 : a.days > 7 ? 5 : 1} />
+        </div>
+
+        <div className="adm-grid-2">
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Độ sâu cuộn trang</h3></div>
+            <p className="adm-fin-help">Phần trăm lượt xem trang cuộn tới từng mốc.</p>
+            <BarList data={scrollData} suffix="%" />
+          </div>
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Nút được nhấn nhiều nhất</h3></div>
+            {clickData.length === 0
+              ? <p className="adm-fin-help" style={{ margin: 0 }}>Chưa có lượt nhấn nào.</p>
+              : <BarList data={clickData} />}
+          </div>
+        </div>
+
+        <p className="adm-section-label">Trang được xem nhiều nhất</p>
+        <div className="adm-card adm-fade-item">
+          {pages.length === 0 ? (
+            <p style={{ color: 'var(--muted)', margin: 0 }}>Chưa có lượt xem trang nào.</p>
+          ) : (
+            <div className="adm-fin-scroll">
+              <table className="adm-fin-table">
+                <thead>
+                  <tr><th>Trang</th><th className="num">Lượt xem</th><th className="num">Người dùng</th><th className="num">Tương tác TB / lượt xem</th></tr>
+                </thead>
+                <tbody>
+                  {pages.map((pg) => (
+                    <tr key={pg.path}>
+                      <td><code className="adm-ga-path">{pg.path}</code></td>
+                      <td className="num">{Number(pg.views || 0).toLocaleString('vi-VN')}</td>
+                      <td className="num">{Number(pg.users || 0).toLocaleString('vi-VN')}</td>
+                      <td className="num">{fmtDuration(pg.avgEngagementSec)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div className="adm-grid-2">
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Tải tài liệu</h3></div>
+            {downloadData.length === 0
+              ? <p className="adm-fin-help" style={{ margin: 0 }}>Chưa có lượt tải nào.</p>
+              : <BarList data={downloadData} />}
+          </div>
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Video</h3></div>
+            {videos.length === 0 ? (
+              <p className="adm-fin-help" style={{ margin: 0 }}>Chưa có lượt phát video nào.</p>
+            ) : (
+              <table className="adm-fin-table">
+                <thead><tr><th>Video</th><th className="num">Lượt phát</th><th className="num">Xem hết</th></tr></thead>
+                <tbody>
+                  {videos.map((v) => (
+                    <tr key={v.label}>
+                      <td>{v.label}</td>
+                      <td className="num">{v.starts}</td>
+                      <td className="num">{v.completes}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+
+        <p className="adm-section-label">Cách tính</p>
+        <div className="adm-card adm-fade-item">
+          <table className="adm-fin-table">
+            <thead><tr><th>Chỉ số</th><th>Ý nghĩa</th><th>Cách tính</th></tr></thead>
+            <tbody>
+              {definitions.map(([k, m, how]) => (
+                <tr key={k}><td><strong>{k}</strong></td><td>{m}</td><td>{how}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
   }
 
   function renderFinance() {
@@ -7090,6 +7287,7 @@ export function AdminB2bReviewPage() {
             >
               {activeTab === 'OVERVIEW' && renderOverview()}
               {activeTab === 'FINANCE' && renderFinance()}
+              {activeTab === 'ANALYTICS' && renderAnalytics()}
               {activeTab === 'USERS' && renderUsers()}
               {activeTab === 'B2B_REVIEWS' && renderB2bReviews()}
               {activeTab === 'PROVISION' && <ProvisionPanel />}

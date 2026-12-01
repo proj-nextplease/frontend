@@ -168,6 +168,14 @@ export async function getAdminFinance() {
   return response.data.data;
 }
 
+export async function getAdminAnalytics(days = 30) {
+  const response = await httpClient.get('/admin/dashboard/analytics', { params: { days } });
+  if (!response.data?.success) {
+    throw new Error(response.data?.message || 'Không thể tải số liệu hành vi web.');
+  }
+  return response.data.data;
+}
+
 export async function addFinanceTestAccount({ email, userId }) {
   const response = await httpClient.post('/admin/dashboard/finance/test-accounts', { email, userId });
   if (!response.data?.success) {

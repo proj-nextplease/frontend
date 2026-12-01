@@ -19256,3 +19256,10 @@ html:has(.vp-page), body:has(.vp-page), .app-shell:has(.vp-page) { background: #
   .preview-modal-close { order: 2; }
   .preview-modal-head .preview-modal-export { order: 3; flex: 1 1 100%; }
 }
+
+/* Admin · tab GA4 (hành vi web) */
+.adm-ga-top { display:flex; gap:14px; align-items:flex-start; flex-wrap:wrap; }
+.adm-ga-range { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--line); border-radius:12px; background:var(--card-bg-strong); }
+.adm-ga-range-btn { border:0; background:transparent; color:var(--muted); font-weight:700; font-size:.82rem; padding:7px 12px; border-radius:9px; cursor:pointer; }
+.adm-ga-range-btn.active { background:var(--surface-soft); color:var(--primary); }
+.adm-ga-path { font-size:.82rem; word-break:break-all; }

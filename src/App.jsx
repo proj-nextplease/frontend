@@ -7,6 +7,7 @@ import { ThemeProvider } from './lib/themeContext.jsx';
 import { AuthModalProvider } from './context/AuthModalContext.jsx';
 import { ConsentGuard } from './components/ConsentGuard.jsx';
 import { GlobalCandidateOfferPush } from './components/GlobalCandidateOfferPush.jsx';
+import { AnalyticsTracker } from './components/AnalyticsTracker.jsx';
 
 export default function App() {
   return (
@@ -14,6 +15,7 @@ export default function App() {
       <Theme theme={neutralTheme}>
         <LinkProvider component={Link}>
           <AuthModalProvider>
+            <AnalyticsTracker />
             <AppRouter />
             {/* Lắng nghe lời mời toàn cục: thông báo đẩy trên mọi trang web */}
             <GlobalCandidateOfferPush />

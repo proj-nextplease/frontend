@@ -43,6 +43,7 @@ import {
   ShoppingBag, Globe, Coins,
 } from 'lucide-react';
 import { getMyPortfolio, updateMySlug, exportPortfolioWebsite } from '../api/portfolioApi.js';
+import { trackEvent } from '../lib/analytics.js';
 import { DATE_PLACEHOLDER, maskDateInput, toIsoDate, validateDateRange } from '../lib/experienceDates.js';
 import { VerifiedPassport } from './CandidatePortfolioViewPage.jsx';
 import { PreviewFrame } from '../components/portfolio/PreviewFrame.jsx';
@@ -1951,6 +1952,7 @@ export function CandidateDashboardPage({ initialPortfolio }) {
     setExportError('');
     try {
       const res = await exportPortfolioWebsite();
+      trackEvent('file_download', 'Xuất portfolio thành website');
       setExportResult(res);
       if (res?.balanceAfter != null) {
         setWallet(prev => prev ? { ...prev, npBalance: res.balanceAfter } : prev);
