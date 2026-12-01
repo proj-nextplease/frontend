@@ -31,3 +31,23 @@ test('Đăng ký theo ngày và theo tháng có đủ các mốc, kể cả mố
 test('Đếm theo khoá, lớn trước', () => {
   assert.deepEqual(countBy([{ a: 'x' }, { a: 'y' }, { a: 'y' }], (u) => u.a), [{ key: 'y', count: 2 }, { key: 'x', count: 1 }]);
 });
+
+import { signupsInRange, defaultSignupFrom } from '../src/utils/adminUserStats.js';
+
+test('khoảng ngày đăng ký: mặc định từ 01/10, đếm đủ ngày, tự đổi chỗ khi đảo ngược', () => {
+  assert.equal(defaultSignupFrom(Date.parse('2026-12-01T05:00:00Z')), '2026-10-01');
+  assert.equal(defaultSignupFrom(Date.parse('2026-03-15T05:00:00Z')), '2025-10-01');
+  const users = [
+    { createdAt: '2026-10-01T01:00:00Z' },
+    { createdAt: '2026-10-02T18:30:00Z' }, // 03/10 giờ VN
+    { createdAt: '2026-09-30T20:00:00Z' }, // 01/10 giờ VN
+  ];
+  const pts = signupsInRange(users, '2026-10-01', '2026-10-03');
+  assert.deepEqual(pts, [
+    { date: '2026-10-01', count: 2 },
+    { date: '2026-10-02', count: 0 },
+    { date: '2026-10-03', count: 1 },
+  ]);
+  assert.deepEqual(signupsInRange(users, '2026-10-03', '2026-10-01'), pts);
+  assert.deepEqual(signupsInRange(users, 'abc', '2026-10-01'), []);
+});

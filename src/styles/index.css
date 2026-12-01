@@ -19263,3 +19263,19 @@ html:has(.vp-page), body:has(.vp-page), .app-shell:has(.vp-page) { background: #
 .adm-ga-range-btn { border:0; background:transparent; color:var(--muted); font-weight:700; font-size:.82rem; padding:7px 12px; border-radius:9px; cursor:pointer; }
 .adm-ga-range-btn.active { background:var(--surface-soft); color:var(--primary); }
 .adm-ga-path { font-size:.82rem; word-break:break-all; }
+
+/* Biểu đồ đăng ký mới (tab Quản lý người dùng): chọn khoảng ngày */
+.adm-signup-head { flex-wrap:wrap; justify-content:space-between; }
+.adm-signup-range { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.adm-signup-range label { display:inline-flex; align-items:center; gap:6px; font-size:.82rem; font-weight:700; color:var(--muted); }
+.adm-signup-range input[type="date"] { border:1px solid var(--line); border-radius:9px; padding:6px 9px; font:inherit; font-weight:600; color:var(--ink); background:var(--card-bg-strong); }
+.adm-signup-day { margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
+.adm-signup-day-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; color:var(--ink); font-size:.92rem; }
+.adm-signup-day-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; max-height:320px; overflow:auto; }
+.adm-signup-day-list button { width:100%; display:flex; align-items:center; gap:12px; padding:8px 10px; border:0; border-radius:10px; background:transparent; text-align:left; cursor:pointer; color:var(--ink); font:inherit; }
+.adm-signup-day-list button:hover { background:var(--surface-soft); }
+.adm-signup-day-time { font-variant-numeric:tabular-nums; color:var(--muted); font-size:.82rem; width:42px; flex-shrink:0; }
+.adm-signup-day-name { flex:1; min-width:0; display:flex; flex-direction:column; font-weight:600; font-size:.9rem; }
+.adm-signup-day-name small { color:var(--muted); font-weight:500; font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.adm-signup-day-tag { font-size:.76rem; font-weight:700; white-space:nowrap; }
+.adm-signup-day-tag.deleted { color:#dc2626; }
