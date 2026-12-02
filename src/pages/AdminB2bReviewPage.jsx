@@ -15,6 +15,8 @@ import { logout } from '../api/httpClient.js';
 import {
   getAdminStats,
   getAdminHealth,
+  getAdminSignups,
+  getAdminSystem,
   getAdminUsers,
   getAdminJobs,
   getAdminAuditLogs,
@@ -148,6 +150,7 @@ const SIDEBAR_TABS = [
   },
   { key: 'FRAUD_FLAGS', route: 'fraud-flags', label: 'Cờ gian lận', icon: ShieldAlert },
   { key: 'AUDIT_LOGS', route: 'audit-logs', label: 'Ghi nhận hệ thống', icon: Activity },
+  { key: 'SYSTEM_OPS', route: 'system-ops', label: 'Vận hành kỹ thuật', icon: Server },
   { key: 'AMBASSADORS', route: 'ambassadors', label: 'Đại sứ thương hiệu', icon: Award },
   { key: 'SYSTEM_CONFIG', route: 'system-config', label: 'Cấu hình hệ thống', icon: Settings },
 ];
@@ -1775,6 +1778,12 @@ export function AdminB2bReviewPage() {
   const [signupFrom, setSignupFrom] = useState(() => defaultSignupFrom());
   const [signupToday] = useState(() => vnDate(Date.now()));
   const [signupDay, setSignupDay] = useState(null);
+  // Biểu đồ "Người dùng mới" ở Tổng quan: mặc định 30 ngày gần nhất
+  const [ovSignupFrom, setOvSignupFrom] = useState(() => vnDate(Date.now() - 29 * 86400000));
+  const [ovSignupTo, setOvSignupTo] = useState(signupToday);
+  const [ovSignups, setOvSignups] = useState(null);
+  const [ovSignupsError, setOvSignupsError] = useState('');
+  const [systemStatus, setSystemStatus] = useState(null);
   const [signupTo, setSignupTo] = useState(signupToday);
   const [logExportOpen, setLogExportOpen] = useState(false);
   const [logExportRange, setLogExportRange] = useState('30');
@@ -2031,6 +2040,10 @@ export function AdminB2bReviewPage() {
         getAdminHealth().then(setHealth).catch(() => setHealth(null));
         // Số liệu tài chính cho khối "Tài chính" ở Tổng quan (fail-soft như trên)
         getAdminFinance().then(setFinance).catch(() => setFinance(null));
+      } else if (tabKey === 'SYSTEM_OPS') {
+        const data = await getAdminSystem();
+        if (isStale()) return;
+        setSystemStatus(data);
       } else if (tabKey === 'FINANCE') {
         const data = await getAdminFinance();
         if (isStale()) return;
@@ -2091,6 +2104,23 @@ export function AdminB2bReviewPage() {
     fetchTabData(activeTab);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, tabSlug, b2bSubTab, analyticsDays]);
+
+  // Người dùng mới theo khoảng ngày (Tổng quan); tải lại khi đổi khoảng ngày
+  useEffect(() => {
+    if (activeTab !== 'OVERVIEW') return undefined;
+    let cancelled = false;
+    getAdminSignups(ovSignupFrom, ovSignupTo)
+      .then((d) => { if (!cancelled) { setOvSignups(d); setOvSignupsError(''); } })
+      .catch((err) => {
+        if (cancelled) return;
+        setOvSignups(null);
+        const code = err?.response?.status;
+        setOvSignupsError(code === 404
+          ? 'Backend chưa có API này. Hãy khởi động lại backend với code mới.'
+          : `Không tải được số liệu${code ? ` (mã ${code})` : ''}: ${err?.message || 'lỗi không rõ'}`);
+      });
+    return () => { cancelled = true; };
+  }, [activeTab, ovSignupFrom, ovSignupTo]);
 
   /* ─── Filtering & Searching logic ─── */
   // 1. B2B Filter
@@ -2389,6 +2419,170 @@ export function AdminB2bReviewPage() {
   }
 
   /* ───────────────────────────────────────────────
+     Vận hành kỹ thuật: database, migration, pool kết nối, máy chủ, dữ liệu
+  ─────────────────────────────────────────────── */
+  function renderSystemOps() {
+    const st = systemStatus;
+    if (!st) return <p style={{ color: 'var(--muted)' }}>Không tải được số liệu vận hành.</p>;
+    const db = st.database || {};
+    const mig = st.migrations || {};
+    const pool = st.pool || null;
+    const rt = st.runtime || {};
+    const act = st.activity || {};
+    const ai = st.aiVerification || {};
+    const tables = Array.isArray(st.tables) ? st.tables : [];
+    const mb = (b) => (b == null ? '—' : `${(b / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`);
+    const dt = (v) => (v ? new Date(v).toLocaleString('vi-VN') : '—');
+    const uptime = (sec) => {
+      if (sec == null) return '—';
+      const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+      if (d > 0) return `${d} ngày ${h} giờ`;
+      if (h > 0) return `${h} giờ ${m} phút`;
+      return `${m} phút`;
+    };
+    const heapPct = rt.heapMaxBytes ? Math.round((rt.heapUsedBytes / rt.heapMaxBytes) * 100) : null;
+    const AI_LABEL = { APPROVED: 'AI tự duyệt', REJECTED: 'AI tự từ chối', MANUAL_REVIEW: 'Chuyển admin duyệt', PENDING: 'Đang chờ AI', FAILED: 'AI lỗi', NONE: 'Không qua AI' };
+    const aiData = (ai.byAiStatus || []).map((r) => ({ label: AI_LABEL[r.status] || r.status, value: Number(r.count) || 0, color: '#5e5ce6' }));
+    const kpis = [
+      { label: 'Độ trễ Database', value: db.latencyMs, suffix: ' ms', icon: Activity, color: db.up ? '#16a34a' : '#ff3b30', hint: db.up ? 'Thời gian một truy vấn ping' : 'Mất kết nối' },
+      { label: 'Thời gian chạy', text: uptime(rt.uptimeSeconds), icon: Clock, color: '#0066cc', hint: `Khởi động ${dt(rt.startedAt)}` },
+      { label: 'Bộ nhớ heap', text: mb(rt.heapUsedBytes), icon: Server, color: '#5e5ce6', hint: heapPct != null ? `${heapPct}% của ${mb(rt.heapMaxBytes)}` : 'Không rõ giới hạn' },
+      { label: 'Kết nối đang dùng', text: pool ? `${pool.active ?? 0}/${pool.max ?? '—'}` : '—', icon: Users, color: '#ff9f0a', hint: pool ? `${pool.idle ?? 0} rảnh · ${pool.waiting ?? 0} đang chờ` : 'Không đọc được pool' },
+      { label: 'Dung lượng Database', text: mb(db.sizeBytes), icon: FileText, color: '#32ade6', hint: db.version ? `PostgreSQL ${db.version}` : '' },
+      { label: 'Migration', text: mig.currentVersion ? `v${mig.currentVersion}` : '—', icon: ShieldCheck, color: mig.ok ? '#16a34a' : '#ff3b30', hint: `${mig.total ?? 0} lần, ${mig.failed ?? 0} lỗi` },
+    ];
+    const kv = (rows) => (
+      <dl className="adm-ops-kv">
+        {rows.filter(([, v]) => v !== undefined).map(([k, v]) => (
+          <div key={k}><dt>{k}</dt><dd>{v ?? '—'}</dd></div>
+        ))}
+      </dl>
+    );
+
+    return (
+      <div className="adm-ov adm-fade-in-slide">
+        <div className="adm-ops-top">
+          <div className="adm-status-strip">
+            <span className={`adm-status-pill ${db.up ? 'good' : 'bad'}`}><span className="adm-status-dot" /> {db.up ? 'API & Database ổn định' : 'Mất kết nối Database'}</span>
+            <span className={`adm-status-pill ${mig.ok ? 'good' : 'bad'}`}><span className="adm-status-dot" /> Migration {mig.currentVersion ? `v${mig.currentVersion}` : ''} {mig.ok ? 'đã đồng bộ' : 'chưa đồng bộ'}</span>
+            <span className="adm-status-pill info"><span className="adm-status-dot" /> Uptime: {uptime(rt.uptimeSeconds)}</span>
+          </div>
+          <button type="button" className="adm-ga-range-btn" onClick={() => fetchTabData('SYSTEM_OPS')}>
+            <RefreshCw size={13} /> Làm mới · {dt(st.serverTime)}
+          </button>
+        </div>
+
+        <p className="adm-section-label">Chỉ số chính</p>
+        <div className="adm-kpi-grid">
+          {kpis.map((c, i) => {
+            const Icon = c.icon;
+            return (
+              <div key={c.label} className="adm-kpi-card" style={{ '--kpi': c.color, animationDelay: `${i * 55}ms` }}>
+                <span className="adm-kpi-ico"><Icon size={17} /></span>
+                <div className="adm-kpi-body">
+                  <span className="adm-kpi-label">{c.label}</span>
+                  <div className="adm-kpi-valrow">
+                    <div className="adm-kpi-value">{c.text ?? (c.value != null ? `${c.value}${c.suffix || ''}` : '—')}</div>
+                  </div>
+                  <span className="adm-kpi-hint">{c.hint}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="adm-section-label">Hoạt động 24 giờ qua</p>
+        <div className="adm-kpi-grid">
+          {[
+            { label: 'Bản ghi nhật ký', value: act.auditLogs24h, icon: Activity, color: '#8e8e93', hint: `Gần nhất: ${dt(act.lastAuditAt)}` },
+            { label: 'Sự kiện tracking web', value: act.trackingEvents24h, icon: ChartLine, color: '#0066cc', hint: `Gần nhất: ${dt(act.lastTrackingAt)}` },
+            { label: 'Tài khoản mới', value: act.signups24h, icon: Users, color: '#16a34a', hint: 'Đăng ký trong 24 giờ' },
+          ].map((c, i) => {
+            const Icon = c.icon;
+            return (
+              <div key={c.label} className="adm-kpi-card" style={{ '--kpi': c.color, animationDelay: `${i * 55}ms` }}>
+                <span className="adm-kpi-ico"><Icon size={17} /></span>
+                <div className="adm-kpi-body">
+                  <span className="adm-kpi-label">{c.label}</span>
+                  <div className="adm-kpi-valrow"><div className="adm-kpi-value">{c.value ?? '—'}</div></div>
+                  <span className="adm-kpi-hint">{c.hint}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="adm-section-label">Chi tiết</p>
+        <div className="adm-grid-2">
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Cơ sở dữ liệu</h3></div>
+            {kv([
+              ['Trạng thái', db.up ? 'Đang kết nối' : 'Mất kết nối'],
+              ['Phiên bản PostgreSQL', db.version],
+              ['Độ trễ ping', db.latencyMs != null ? `${db.latencyMs} ms` : null],
+              ['Dung lượng', mb(db.sizeBytes)],
+              ['Kết nối tới database', db.connections != null ? `${db.connections}/${db.maxConnections ?? '—'}` : null],
+              ['Pool của ứng dụng', pool ? `${pool.total ?? 0} mở (tối đa ${pool.max}), ${pool.active ?? 0} đang dùng` : null],
+            ])}
+          </div>
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Máy chủ ứng dụng</h3></div>
+            {kv([
+              ['Java', rt.javaVersion ? `${rt.javaVersion} (${rt.javaVendor || ''})` : null],
+              ['CPU', rt.processors != null ? `${rt.processors} nhân${rt.systemLoad != null ? ` · tải ${rt.systemLoad}` : ''}` : null],
+              ['Bộ nhớ heap', `${mb(rt.heapUsedBytes)} đang dùng / ${mb(rt.heapMaxBytes)} tối đa`],
+              ['Luồng (thread)', rt.threads],
+              ['Múi giờ', rt.timezone],
+              ['Profile', Array.isArray(rt.profiles) ? rt.profiles.join(', ') : null],
+              ['Khởi động lúc', dt(rt.startedAt)],
+            ])}
+          </div>
+        </div>
+
+        <div className="adm-grid-2">
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>Migration gần nhất</h3></div>
+            <table className="adm-fin-table">
+              <thead><tr><th>Phiên bản</th><th>Nội dung</th><th>Thời điểm</th><th className="num">ms</th></tr></thead>
+              <tbody>
+                {(mig.recent || []).map((m) => (
+                  <tr key={m.version}>
+                    <td><strong>v{m.version}</strong>{m.success === false && <span className="adm-fin-sub" style={{ color: '#ff3b30' }}>Lỗi</span>}</td>
+                    <td>{String(m.description || '').replace(/_/g, ' ')}</td>
+                    <td>{dt(m.installedOn)}</td>
+                    <td className="num">{m.executionMs}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="adm-card adm-fade-item">
+            <div className="adm-card-head"><h3>AI thẩm định minh chứng</h3></div>
+            {aiData.length ? <BarList data={aiData} /> : <p style={{ color: 'var(--muted)', margin: 0 }}>Chưa có dữ liệu.</p>}
+            <p className="adm-fin-help" style={{ margin: '10px 0 0' }}>Lần AI xử lý gần nhất: {dt(ai.lastProcessedAt)}</p>
+          </div>
+        </div>
+
+        <div className="adm-card adm-fade-item">
+          <div className="adm-card-head"><h3>10 bảng dữ liệu lớn nhất</h3></div>
+          <table className="adm-fin-table">
+            <thead><tr><th>Bảng</th><th className="num">Số dòng (ước tính)</th><th className="num">Dung lượng</th></tr></thead>
+            <tbody>
+              {tables.map((t) => (
+                <tr key={t.name}>
+                  <td><code>{t.name}</code></td>
+                  <td className="num">{Number(t.rows || 0).toLocaleString('vi-VN')}</td>
+                  <td className="num">{mb(t.sizeBytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  /* ───────────────────────────────────────────────
      Overview Tab Component View
   ─────────────────────────────────────────────── */
   function renderOverview() {
@@ -2400,10 +2594,16 @@ export function AdminB2bReviewPage() {
       { label: 'CLB & Tổ chức', value: stats.totalClubs || 0, color: '#ff9f0a' },
     ];
     const userTotal = userComp.reduce((s, d) => s + d.value, 0);
-    const contentComp = [
-      { label: 'Cơ hội việc làm', value: stats.totalJobs || 0, color: '#5e5ce6' },
-      { label: 'Quest & chiến dịch', value: stats.totalQuests || 0, color: '#32ade6' },
-    ];
+    const EVID = {
+      APPROVED: { label: 'Đã duyệt', color: '#16a34a' },
+      PENDING: { label: 'Chờ duyệt', color: '#ff9f0a' },
+      NEEDS_MORE_EVIDENCE: { label: 'Cần bổ sung', color: '#5e5ce6' },
+      REJECTED: { label: 'Từ chối', color: '#ff3b30' },
+    };
+    const evidenceComp = Object.entries(stats.evidenceByStatus || {})
+      .map(([k, v]) => ({ label: EVID[k]?.label || k, value: v, color: EVID[k]?.color || '#8e8e93' }))
+      .sort((a, b) => b.value - a.value);
+    const evidenceTotal = evidenceComp.reduce((n, d) => n + d.value, 0);
     const JOB_ST = {
       DRAFT: { label: 'Nháp', color: '#aeaeb2' },
       PENDING: { label: 'Chờ duyệt', color: '#ff9f0a' },
@@ -2418,12 +2618,13 @@ export function AdminB2bReviewPage() {
       : null;
     const jobStatusData = toStatusData(stats.jobsByStatus);
     const questStatusData = toStatusData(stats.questsByStatus);
-    const signups = Array.isArray(stats.signupsLast7Days) ? stats.signupsLast7Days : null;
-    const signupsTotal7d = signups ? signups.reduce((s, p) => s + (p.count || 0), 0) : 0;
-    const prev7d = stats.signupsPrevious7Days;
-    const deltaPct = (signups && typeof prev7d === 'number')
-      ? (prev7d > 0 ? Math.round(((signupsTotal7d - prev7d) / prev7d) * 100) : (signupsTotal7d > 0 ? 100 : 0))
+    const signups = Array.isArray(ovSignups?.daily) ? ovSignups.daily : [];
+    const signupsTotal = ovSignups?.total ?? 0;
+    const prevTotal = ovSignups?.previousTotal;
+    const deltaPct = (ovSignups && typeof prevTotal === 'number')
+      ? (prevTotal > 0 ? Math.round(((signupsTotal - prevTotal) / prevTotal) * 100) : (signupsTotal > 0 ? 100 : 0))
       : undefined;
+    const fmtD = (d) => { const [y, m, dd] = String(d).split('-'); return `${dd}/${m}/${y}`; };
 
     // Tính % tăng trưởng kỳ này so với kỳ trước từ cặp {last7, prev7} do BE trả về.
     const growthPct = (d) => {
@@ -2484,13 +2685,15 @@ export function AdminB2bReviewPage() {
                 tổ chức rồi gọi chung là tài khoản thì con số tổng vô nghĩa. */}
             <DonutCard data={userComp} centerValue={userTotal} centerLabel="Người dùng & tổ chức" />
           </div>
-          <div className="adm-card adm-fade-item" style={{ animationDelay: '140ms' }}>
-            <div className="adm-card-head"><h3>Nội dung hệ thống</h3></div>
-            <DonutCard data={contentComp} centerValue={(stats.totalJobs || 0) + (stats.totalQuests || 0)} centerLabel="Bài đăng" />
-          </div>
+          {evidenceTotal > 0 && (
+            <div className="adm-card adm-fade-item" style={{ animationDelay: '140ms' }}>
+              <div className="adm-card-head"><h3>Minh chứng kinh nghiệm</h3></div>
+              <DonutCard data={evidenceComp} centerValue={evidenceTotal} centerLabel="Minh chứng" />
+            </div>
+          )}
         </div>
 
-        {(jobStatusData || questStatusData || signups) && (
+        {(
           <>
             <p className="adm-section-label">Trạng thái & xu hướng</p>
             <div className="adm-grid-2">
@@ -2506,12 +2709,37 @@ export function AdminB2bReviewPage() {
                   <BarList data={questStatusData} />
                 </div>
               )}
-              {signups && (
-                <div className="adm-card adm-fade-item" style={{ gridColumn: (jobStatusData && questStatusData) ? '1 / -1' : 'auto', animationDelay: '280ms' }}>
-                  <div className="adm-card-head"><h3>Người dùng mới · 7 ngày gần nhất</h3></div>
-                  <TrendChart points={signups} deltaPct={deltaPct} />
+              <div className="adm-card adm-fade-item" style={{ gridColumn: '1 / -1', animationDelay: '280ms' }}>
+                <div className="adm-card-head adm-signup-head">
+                  <h3>
+                    Người dùng mới
+                    {ovSignups ? ` · ${fmtD(ovSignups.from)} – ${fmtD(ovSignups.to)} · ${signupsTotal} tài khoản` : ''}
+                  </h3>
+                  <div className="adm-signup-range">
+                    <label>
+                      Từ
+                      <input type="date" value={ovSignupFrom} max={ovSignupTo} onChange={(e) => e.target.value && setOvSignupFrom(e.target.value)} />
+                    </label>
+                    <label>
+                      Đến
+                      <input type="date" value={ovSignupTo} min={ovSignupFrom} max={signupToday} onChange={(e) => e.target.value && setOvSignupTo(e.target.value)} />
+                    </label>
+                    <button
+                      type="button"
+                      className="adm-ga-range-btn"
+                      onClick={() => { setOvSignupFrom(vnDate(Date.now() - 29 * 86400000)); setOvSignupTo(signupToday); }}
+                    >
+                      30 ngày
+                    </button>
+                  </div>
                 </div>
-              )}
+                {ovSignups ? (
+                  <TrendChart points={signups} deltaPct={deltaPct} labelEvery={Math.max(1, Math.ceil(signups.length / 10))} />
+                ) : (
+                  <p style={{ color: ovSignupsError ? '#dc2626' : 'var(--muted)', margin: 0 }}>{ovSignupsError || 'Đang tải…'}</p>
+                )}
+                {typeof deltaPct === 'number' && <p className="adm-fin-help" style={{ margin: '6px 0 0' }}>Mức thay đổi so với khoảng thời gian dài bằng nhau ngay trước đó.</p>}
+              </div>
             </div>
           </>
         )}
@@ -2550,43 +2778,23 @@ export function AdminB2bReviewPage() {
           </>
         )}
 
-        <p className="adm-section-label">Vận hành</p>
-        <div className="adm-card adm-fade-item" style={{ animationDelay: '330ms' }}>
-          <div className="adm-card-head"><h3>Trạng thái hệ thống</h3></div>
-          <div className="adm-status-strip">
-            {(() => {
-              const fmtUptime = (s) => {
-                if (!s && s !== 0) return '—';
-                const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
-                if (d > 0) return `${d} ngày ${h} giờ`;
-                if (h > 0) return `${h} giờ ${m} phút`;
-                return `${m} phút`;
-              };
-              const dbUp = health?.dbUp;
-              const migOk = health?.migrationsOk;
-              return (
-                <>
-                  <span className={`adm-status-pill ${dbUp ? 'good' : health ? 'bad' : 'info'}`}>
-                    <span className="adm-status-dot" /> {dbUp ? 'API & Database ổn định' : health ? 'Mất kết nối Database' : 'Đang kiểm tra...'}
-                  </span>
-                  <span className={`adm-status-pill ${migOk ? 'good' : health ? 'bad' : 'info'}`}>
-                    <span className="adm-status-dot" /> Migration {health?.migrationVersion ? `v${health.migrationVersion}` : ''} {migOk ? 'đã đồng bộ' : health ? 'chưa đồng bộ' : ''}
-                  </span>
-                  <span className="adm-status-pill info">
-                    <span className="adm-status-dot" /> Uptime: {fmtUptime(health?.uptimeSeconds)}
-                  </span>
-                </>
-              );
-            })()}
-          </div>
-        </div>
-
         <div className="adm-actions">
           <button type="button" className="adm-action adm-fade-item" style={{ animationDelay: '380ms' }} onClick={() => navigate(getAdminTabPath('B2B_REVIEWS'))}>
             <span className="adm-action-ico accent"><Clock size={20} /></span>
             <div className="adm-action-body">
               <h4>Duyệt hồ sơ đối tác B2B</h4>
               <p>Có <strong>{stats.totalPendingB2b}</strong> hồ sơ đang chờ xét duyệt.</p>
+            </div>
+            <ArrowRight size={18} className="adm-action-arrow" />
+          </button>
+          <button type="button" className="adm-action adm-fade-item" style={{ animationDelay: '390ms' }} onClick={() => navigate(getAdminTabPath('SYSTEM_OPS'))}>
+            <span className="adm-action-ico"><Server size={20} /></span>
+            <div className="adm-action-body">
+              <h4>Vận hành kỹ thuật</h4>
+              <p>
+                {health?.dbUp ? 'Database ổn định' : health ? 'Mất kết nối Database' : 'Đang kiểm tra'}
+                {health?.migrationVersion ? ` · Migration v${health.migrationVersion}` : ''}
+              </p>
             </div>
             <ArrowRight size={18} className="adm-action-arrow" />
           </button>
@@ -7582,6 +7790,7 @@ export function AdminB2bReviewPage() {
               {activeTab === 'OVERVIEW' && renderOverview()}
               {activeTab === 'FINANCE' && renderFinance()}
               {activeTab === 'ANALYTICS' && renderAnalytics()}
+              {activeTab === 'SYSTEM_OPS' && renderSystemOps()}
               {activeTab === 'USERS' && renderUsers()}
               {activeTab === 'B2B_REVIEWS' && renderB2bReviews()}
               {activeTab === 'PROVISION' && <ProvisionPanel />}

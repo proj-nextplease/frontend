@@ -19287,3 +19287,11 @@ button.adm-legend-row { width:100%; border:0; background:transparent; font:inher
 .adm-stack-legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:6px; font-size:.78rem; color:var(--muted); font-weight:600; }
 .adm-stack-legend span { display:inline-flex; align-items:center; gap:6px; }
 .adm-stack-legend i { width:9px; height:9px; border-radius:3px; display:inline-block; }
+
+/* Tab Vận hành kỹ thuật */
+.adm-ops-top { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.adm-ops-top .adm-ga-range-btn { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--line); }
+.adm-ops-kv { margin:0; display:flex; flex-direction:column; gap:8px; }
+.adm-ops-kv > div { display:flex; justify-content:space-between; gap:16px; padding-bottom:8px; border-bottom:1px dashed var(--line); font-size:.88rem; }
+.adm-ops-kv dt { color:var(--muted); font-weight:600; }
+.adm-ops-kv dd { margin:0; color:var(--ink); font-weight:700; text-align:right; }
