@@ -252,7 +252,8 @@ export function PurpleAuraFigmaTemplate({ profile = {} }) {
 
   const portraitSrc =
     profile.avatar?.portraitUrl ||
-    profile.avatarUrl ||
+    /* KHÔNG dùng profile.avatarUrl: đó là ảnh từ Google/Facebook lúc đăng nhập.
+       Ứng viên không tải ảnh chân dung thì hiện linh vật họ chọn. */
     (typeof profile.avatar === 'string' && profile.avatar.startsWith('http') ? profile.avatar : null) ||
     profile.avatar?.url ||
     null;
