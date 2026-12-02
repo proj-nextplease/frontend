@@ -19279,3 +19279,11 @@ html:has(.vp-page), body:has(.vp-page), .app-shell:has(.vp-page) { background: #
 .adm-signup-day-name small { color:var(--muted); font-weight:500; font-size:.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .adm-signup-day-tag { font-size:.76rem; font-weight:700; white-space:nowrap; }
 .adm-signup-day-tag.deleted { color:#dc2626; }
+
+/* Tab Tài chính: kết quả lượt tạo mã nạp dạng biểu đồ */
+.adm-fin-outcome { align-items:center; }
+button.adm-legend-row { width:100%; border:0; background:transparent; font:inherit; color:inherit; text-align:left; }
+.adm-legend-row.clickable { cursor:pointer; }
+.adm-stack-legend { display:flex; flex-wrap:wrap; gap:12px; margin-top:6px; font-size:.78rem; color:var(--muted); font-weight:600; }
+.adm-stack-legend span { display:inline-flex; align-items:center; gap:6px; }
+.adm-stack-legend i { width:9px; height:9px; border-radius:3px; display:inline-block; }
