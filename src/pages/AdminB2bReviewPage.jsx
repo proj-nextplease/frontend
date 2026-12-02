@@ -1352,7 +1352,7 @@ function useElementWidth(fallback = 600) {
   return [ref, width];
 }
 
-function DonutCard({ data, centerValue, centerLabel, size = 176, thickness = 24 }) {
+function DonutCard({ data, centerValue, centerLabel, size = 176, thickness = 24, onSelect, selectedKey }) {
   const [mounted, setMounted] = useState(false);
   const [hoverIdx, setHoverIdx] = useState(null);
   useEffect(() => {
@@ -1389,9 +1389,10 @@ function DonutCard({ data, centerValue, centerLabel, size = 176, thickness = 24 
               strokeDashoffset={mounted ? -s.offset : circ - s.offset}
               opacity={hoverIdx === null || hoverIdx === i ? 1 : 0.3}
               className="adm-donut-seg"
-              style={{ transitionDelay: `${i * 130}ms` }}
               onMouseEnter={() => setHoverIdx(i)}
               onMouseLeave={() => setHoverIdx(null)}
+              onClick={onSelect && s.key && s.value > 0 ? () => onSelect(s.key) : undefined}
+              style={{ transitionDelay: `${i * 130}ms`, cursor: onSelect && s.key && s.value > 0 ? 'pointer' : undefined }}
             />
           ))}
         </g>
@@ -1403,18 +1404,82 @@ function DonutCard({ data, centerValue, centerLabel, size = 176, thickness = 24 
         </text>
       </svg>
       <div className="adm-legend">
-        {data.map((d, i) => (
-          <div
+        {data.map((d, i) => {
+          const clickable = Boolean(onSelect && d.key && d.value > 0);
+          const Row = clickable ? 'button' : 'div';
+          return (
+          <Row
             key={d.label}
-            className={`adm-legend-row ${hoverIdx === i ? 'active' : ''}`}
+            type={clickable ? 'button' : undefined}
+            className={`adm-legend-row ${hoverIdx === i || (selectedKey && selectedKey === d.key) ? 'active' : ''} ${clickable ? 'clickable' : ''}`}
             onMouseEnter={() => setHoverIdx(i)}
             onMouseLeave={() => setHoverIdx(null)}
+            onClick={clickable ? () => onSelect(d.key) : undefined}
           >
             <span className="adm-legend-dot" style={{ background: d.color }} />
             <span className="adm-legend-label">{d.label}</span>
             <strong className="adm-legend-val">{d.value}</strong>
             <span className="adm-legend-pct">{total > 0 ? Math.round(((d.value || 0) / total) * 100) : 0}%</span>
-          </div>
+          </Row>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Cột chồng theo ngày: mỗi cột là một ngày, mỗi màu là một nhóm (series).
+ * days = [{ date: 'YYYY-MM-DD', parts: { KEY: số } }], series = [{ key, label, color }].
+ */
+function StackedDailyBars({ days, series, height = 200, labelEvery = 5 }) {
+  const [wrapRef, width] = useElementWidth(640);
+  const [hoverIdx, setHoverIdx] = useState(null);
+  const pad = 30;
+  const innerW = Math.max(1, width - pad * 2);
+  const innerH = height - pad * 2;
+  const totals = days.map((d) => series.reduce((n, s) => n + (d.parts[s.key] || 0), 0));
+  const max = Math.max(1, ...totals);
+  const slot = days.length ? innerW / days.length : innerW;
+  const barW = Math.max(3, Math.min(22, slot * 0.62));
+  return (
+    <div className="adm-trend-wrap" ref={wrapRef}>
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%" height={height} onMouseLeave={() => setHoverIdx(null)}>
+        {[0.25, 0.5, 0.75].map((g) => (
+          <line key={g} x1={pad} x2={pad + innerW} y1={pad + innerH * g} y2={pad + innerH * g} className="adm-trend-grid" />
+        ))}
+        {days.map((d, i) => {
+          const x = pad + i * slot + (slot - barW) / 2;
+          let y = pad + innerH;
+          return (
+            <g key={d.date} onMouseEnter={() => setHoverIdx(i)} opacity={hoverIdx === null || hoverIdx === i ? 1 : 0.45}>
+              <rect x={pad + i * slot} y={pad} width={slot} height={innerH} fill="transparent" />
+              {series.map((s) => {
+                const v = d.parts[s.key] || 0;
+                if (!v) return null;
+                const h = (v / max) * innerH;
+                y -= h;
+                return <rect key={s.key} x={x} y={y} width={barW} height={h} rx={2} fill={s.color} />;
+              })}
+            </g>
+          );
+        })}
+        {days.map((d, i) => ((i % labelEvery === 0 || i === days.length - 1) ? (
+          <text key={d.date} x={pad + i * slot + slot / 2} y={height - 7} textAnchor="middle" className="adm-trend-axis">{d.date.slice(5)}</text>
+        ) : null))}
+      </svg>
+      {hoverIdx !== null && (
+        <div className="adm-trend-tooltip" style={{ left: `${((pad + hoverIdx * slot + slot / 2) / width) * 100}%`, top: '18%' }}>
+          <strong>{totals[hoverIdx]}</strong> lượt tạo mã
+          <span>{days[hoverIdx].date}</span>
+          {series.filter((s) => days[hoverIdx].parts[s.key]).map((s) => (
+            <span key={s.key}>{s.label}: {days[hoverIdx].parts[s.key]}</span>
+          ))}
+        </div>
+      )}
+      <div className="adm-stack-legend">
+        {series.map((s) => (
+          <span key={s.key}><i style={{ background: s.color }} />{s.label}</span>
         ))}
       </div>
     </div>
@@ -1663,6 +1728,7 @@ export function AdminB2bReviewPage() {
   const [testEmailDraft, setTestEmailDraft] = useState('');
   const [testAccountBusy, setTestAccountBusy] = useState(false);
   const [selectedOutcome, setSelectedOutcome] = useState(null);
+  const [financeNow] = useState(() => Date.now());
   const [analytics, setAnalytics] = useState(null);
   const [analyticsDays, setAnalyticsDays] = useState(30);
 
@@ -2832,16 +2898,32 @@ export function AdminB2bReviewPage() {
     const monthlyData = (f.monthly || []).map((m) => ({ label: monthLabel(m.month), value: m.amountVnd, color: '#16a34a' }));
     const providerData = (f.byProvider || []).map((p) => ({ label: `${p.label} · ${p.count} lượt`, value: p.amountVnd, color: p.provider === 'GOOGLE_PLAY' ? '#34c759' : '#0066cc' }));
     const outcomeData = [
-      { label: 'Thành công', value: f.paidCount, color: '#16a34a' },
+      { key: 'PAID', label: 'Thành công', value: f.paidCount, color: '#16a34a' },
       { key: 'PENDING', label: 'Đang chờ', value: f.pendingCount, color: '#ff9f0a' },
       { key: 'CANCELLED', label: 'Người dùng huỷ', value: f.cancelledCount, color: '#8e8e93' },
       { key: 'EXPIRED', label: 'Hết hạn', value: f.expiredCount, color: '#c7c7cc' },
       { key: 'FAILED', label: 'Thất bại', value: f.failedCount, color: '#ff3b30' },
     ];
     const unpaid = Array.isArray(f.unpaidRequests) ? f.unpaidRequests : [];
-    const selectedRows = selectedOutcome ? unpaid.filter((r) => r.status === selectedOutcome) : [];
-    const selectedLabel = outcomeData.find((o) => o.key === selectedOutcome)?.label;
     const recent = Array.isArray(f.recentPayments) ? f.recentPayments : [];
+    const selectedRows = selectedOutcome === 'PAID'
+      ? recent.map((r) => ({ ...r, createdAt: r.paidAt }))
+      : selectedOutcome ? unpaid.filter((r) => r.status === selectedOutcome) : [];
+    const selectedLabel = outcomeData.find((o) => o.key === selectedOutcome)?.label;
+    const outcomeTotal = outcomeData.reduce((n, o) => n + (o.value || 0), 0);
+    // Lượt tạo mã theo ngày (30 ngày, giờ VN): thành công tính theo ngày thanh toán,
+    // các trạng thái khác theo ngày tạo mã.
+    const outcomeDays = (() => {
+      const map = new Map();
+      for (let i = 29; i >= 0; i -= 1) map.set(vnDate(financeNow - i * 86400000), {});
+      const add = (date, key) => {
+        const d = vnDate(date);
+        if (d && map.has(d)) { const parts = map.get(d); parts[key] = (parts[key] || 0) + 1; }
+      };
+      recent.forEach((r) => add(r.paidAt, 'PAID'));
+      unpaid.forEach((r) => add(r.createdAt, r.status));
+      return [...map.entries()].map(([date, parts]) => ({ date, parts }));
+    })();
     const providerLabel = (code) => ({ PAYOS: 'PayOS (VietQR)', GOOGLE_PLAY: 'Google Play', VIETQR: 'Chuyển khoản VietQR' }[code] || code);
 
     return (
@@ -2896,12 +2978,20 @@ export function AdminB2bReviewPage() {
         <p className="adm-section-label">Lượt nạp</p>
         <div className="adm-card adm-fade-item">
           <div className="adm-card-head"><h3>Kết quả các lượt tạo mã nạp</h3></div>
-          <p className="adm-fin-help">Bấm vào một dòng để xem ai nằm trong đó.</p>
-          <BarList
-            data={outcomeData}
-            selectedKey={selectedOutcome}
-            onSelect={(key) => setSelectedOutcome((prev) => (prev === key ? null : key))}
-          />
+          <p className="adm-fin-help">Bấm vào một phần của biểu đồ hoặc một dòng chú thích để xem ai nằm trong đó.</p>
+          <div className="adm-grid-2 adm-fin-outcome">
+            <DonutCard
+              data={outcomeData}
+              centerValue={outcomeTotal}
+              centerLabel="lượt tạo mã"
+              selectedKey={selectedOutcome}
+              onSelect={(key) => setSelectedOutcome((prev) => (prev === key ? null : key))}
+            />
+            <div>
+              <p className="adm-fin-help" style={{ marginBottom: 4 }}>Lượt tạo mã nạp 30 ngày gần nhất</p>
+              <StackedDailyBars days={outcomeDays} series={outcomeData} labelEvery={6} />
+            </div>
+          </div>
           {selectedOutcome && (
             <div className="adm-fin-drill">
               <div className="adm-fin-drill-head">
@@ -2913,7 +3003,7 @@ export function AdminB2bReviewPage() {
               ) : (
                 <table className="adm-fin-table">
                   <thead>
-                    <tr><th>Thời gian tạo</th><th>Người nạp</th><th>Cổng</th><th className="num">Số tiền</th></tr>
+                    <tr><th>{selectedOutcome === 'PAID' ? 'Thời gian nạp' : 'Thời gian tạo'}</th><th>Người nạp</th><th>Cổng</th><th className="num">Số tiền</th></tr>
                   </thead>
                   <tbody>
                     {selectedRows.map((r) => (
