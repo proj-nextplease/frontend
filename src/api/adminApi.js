@@ -191,3 +191,21 @@ export async function removeFinanceTestAccount(userId) {
   }
   return response.data.data;
 }
+
+/** Người dùng mới theo ngày trong khoảng [from, to] ('YYYY-MM-DD'); bỏ trống là 30 ngày gần nhất. */
+export async function getAdminSignups(from, to) {
+  const response = await httpClient.get('/admin/dashboard/signups', { params: { from, to } });
+  if (!response.data?.success) {
+    throw new Error(response.data?.message || 'Không thể tải số người dùng mới.');
+  }
+  return response.data.data;
+}
+
+/** Số liệu cho tab Vận hành kỹ thuật: database, migration, pool kết nối, máy chủ, bảng dữ liệu. */
+export async function getAdminSystem() {
+  const response = await httpClient.get('/admin/dashboard/system');
+  if (!response.data?.success) {
+    throw new Error(response.data?.message || 'Không thể tải số liệu vận hành.');
+  }
+  return response.data.data;
+}
