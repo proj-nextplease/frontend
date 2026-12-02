@@ -2441,7 +2441,7 @@ export function AdminB2bReviewPage() {
       return `${m} phút`;
     };
     const heapPct = rt.heapMaxBytes ? Math.round((rt.heapUsedBytes / rt.heapMaxBytes) * 100) : null;
-    const AI_LABEL = { APPROVED: 'AI tự duyệt', REJECTED: 'AI tự từ chối', MANUAL_REVIEW: 'Chuyển admin duyệt', PENDING: 'Đang chờ AI', FAILED: 'AI lỗi', NONE: 'Không qua AI' };
+    const AI_LABEL = { COMPLETED: 'AI đã chấm xong', NOT_PROCESSED: 'Chưa qua AI (duyệt tay)', PENDING: 'Đang chờ AI', PROCESSING: 'AI đang chấm', FAILED: 'AI lỗi', NONE: 'Không rõ' };
     const aiData = (ai.byAiStatus || []).map((r) => ({ label: AI_LABEL[r.status] || r.status, value: Number(r.count) || 0, color: '#5e5ce6' }));
     const kpis = [
       { label: 'Độ trễ Database', value: db.latencyMs, suffix: ' ms', icon: Activity, color: db.up ? '#16a34a' : '#ff3b30', hint: db.up ? 'Thời gian một truy vấn ping' : 'Mất kết nối' },
