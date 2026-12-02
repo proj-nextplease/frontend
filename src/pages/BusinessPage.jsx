@@ -840,7 +840,7 @@ function RatingPanel({ applicationId, questApplicationId, accent }) {
           )}
           {rating.score === 5 && (
             <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#16a34a', fontWeight: '700' }}>
-              Ứng viên đã được thưởng 2.000 NP cho đánh giá 5 sao.
+              Ứng viên đã được thưởng 1.000 NP cho đánh giá 5 sao.
             </p>
           )}
           {rating.canEdit ? (
@@ -866,7 +866,7 @@ function RatingPanel({ applicationId, questApplicationId, accent }) {
           />
           {score === 5 && (
             <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#16a34a', fontWeight: '700' }}>
-              Đánh giá 5 sao sẽ thưởng 2.000 NP cho ứng viên.
+              Đánh giá 5 sao sẽ thưởng 1.000 NP cho ứng viên.
             </p>
           )}
           {error && <p style={{ margin: '8px 0 0', fontSize: '0.8rem', color: '#dc2626', fontWeight: '600' }}>{error}</p>}

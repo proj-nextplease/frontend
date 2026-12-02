@@ -644,6 +644,7 @@ function PublicLinkEditor({ slug, onSaved, isExported, hasUnpublishedChanges }) 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(slug || '');
   const [status, setStatus] = useState({ type: 'idle', message: '' });
+  const [copied, setCopied] = useState(false);
 
   if (!slug && !editing) return null;
 
@@ -703,10 +704,19 @@ function PublicLinkEditor({ slug, onSaved, isExported, hasUnpublishedChanges }) 
             Đổi
           </button>
           {isExported && (
-            <a
-              href={`/p/${slug}`}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={async () => {
+                const url = `${window.location.origin}/p/${slug}`;
+                try {
+                  await navigator.clipboard.writeText(url);
+                } catch {
+                  window.prompt('Sao chép đường dẫn:', url);
+                  return;
+                }
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -718,13 +728,12 @@ function PublicLinkEditor({ slug, onSaved, isExported, hasUnpublishedChanges }) 
                 color: '#34d399',
                 fontWeight: 700,
                 fontSize: '0.75rem',
-                textDecoration: 'none',
                 cursor: 'pointer'
               }}
-              title="Mở website công khai đang phát hành của bạn trong tab mới"
+              title="Sao chép đường dẫn website công khai của bạn"
             >
-              <ExternalLink size={12} /> Mở web
-            </a>
+              {copied ? <><CheckCircle2 size={12} /> Đã sao chép</> : <><Copy size={12} /> Sao chép đường dẫn</>}
+            </button>
           )}
           {isExported && hasUnpublishedChanges && (
             <span style={{
@@ -3370,7 +3379,7 @@ export function CandidateDashboardPage({ initialPortfolio }) {
                                   {app.rating_comment && <span className="appcard-ratenote">"{app.rating_comment}"</span>}
                                   {app.rating_score === 5 && (
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '6px', background: 'rgba(22, 163, 74, 0.1)', color: '#16a34a', fontSize: '0.76rem', fontWeight: 700 }}>
-                                      +2.000 NP
+                                      +1.000 NP
                                     </span>
                                   )}
                                 </div>
@@ -3445,7 +3454,7 @@ export function CandidateDashboardPage({ initialPortfolio }) {
                                   {qa.ratingComment && <span className="appcard-ratenote">"{qa.ratingComment}"</span>}
                                   {qa.ratingScore === 5 && (
                                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '2px 8px', borderRadius: '6px', background: 'rgba(22, 163, 74, 0.1)', color: '#16a34a', fontSize: '0.76rem', fontWeight: 700 }}>
-                                      +2.000 NP
+                                      +1.000 NP
                                     </span>
                                   )}
                                 </div>
