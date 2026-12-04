@@ -19,6 +19,47 @@ export function isDeleted(u) {
   return (u?.userStatus || '').toUpperCase() === 'DELETED' || Boolean(u?.deletedAt);
 }
 
+/** Cửa sổ tính "đang hoạt động": có mở dashboard trong số ngày này, kể cả hôm nay. */
+export const ACTIVE_WINDOW_DAYS = 7;
+
+/** Số ngày từ lần hoạt động gần nhất (lastActiveDate 'YYYY-MM-DD') đến hôm nay theo giờ VN; null nếu chưa có. */
+export function daysSinceActive(u, now = Date.now()) {
+  if (!u?.lastActiveDate) return null;
+  const today = vnDate(now);
+  if (!today) return null;
+  return Math.round((Date.parse(today) - Date.parse(u.lastActiveDate)) / DAY_MS);
+}
+
+export function isRecentlyActive(u, now = Date.now()) {
+  const d = daysSinceActive(u, now);
+  return d !== null && d < ACTIVE_WINDOW_DAYS;
+}
+
+/**
+ * Nhãn trạng thái trên thẻ/bảng/chi tiết người dùng.
+ * Trước đây mọi tài khoản chưa bị khoá đều hiện "Đang hoạt động"; giờ chỉ hiện khi có
+ * hoạt động thật trong ACTIVE_WINDOW_DAYS ngày (profiles.last_active_date).
+ */
+export function userStatusInfo(u, { short = false, now = Date.now() } = {}) {
+  const roles = (u?.roles || '').toLowerCase();
+  if (roles.includes('employer') || roles.includes('organizer')) {
+    const comp = (u?.companyStatus || '').toUpperCase();
+    if (comp === 'PENDING') return { text: short ? 'Chờ duyệt' : 'Chờ duyệt đối tác', color: '#f59e0b' };
+    if (comp === 'REJECTED') return { text: 'Bị từ chối', color: '#dc2626' };
+    if (comp !== 'APPROVED') return { text: short ? 'Chưa đối tác' : 'Chưa đăng ký đối tác', color: '#7a7a7a' };
+    return { text: 'Đối tác đã duyệt', color: '#16a34a' };
+  }
+  const st = (u?.userStatus || '').toUpperCase();
+  if (st === 'FROZEN') return { text: 'Tạm khóa', color: '#f59e0b' };
+  if (st === 'BANNED') return { text: 'Bị khóa', color: '#dc2626' };
+  const days = daysSinceActive(u, now);
+  if (days === null) return { text: 'Chưa ghi nhận hoạt động', color: '#7a7a7a' };
+  if (days <= 0) return { text: 'Hoạt động hôm nay', color: '#16a34a' };
+  if (days < ACTIVE_WINDOW_DAYS) return { text: `Hoạt động ${days} ngày trước`, color: '#16a34a' };
+  const [y, m, d] = u.lastActiveDate.split('-');
+  return { text: `Hoạt động gần nhất ${d}/${m}/${y}`, color: '#7a7a7a' };
+}
+
 /** Một nhóm chính cho mỗi tài khoản, ưu tiên admin > tổ chức > ứng viên. */
 export function userGroup(u) {
   const roles = (u?.roles || '').toLowerCase();

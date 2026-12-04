@@ -41,7 +41,7 @@ import { describeAuditLog, auditLogSearchText } from '../utils/auditLogText.js';
 import { EXPORT_RANGES, buildAuditSheets, exportFileName, filterByRange } from '../utils/auditLogExport.js';
 import { buildXlsx, downloadBlob } from '../utils/xlsxWriter.js';
 import { formatVnd } from '../utils/financeFormat.js';
-import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup } from '../utils/adminUserStats.js';
+import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup, userStatusInfo, isRecentlyActive, ACTIVE_WINDOW_DAYS } from '../utils/adminUserStats.js';
 import { getAllVerificationSubmissions, approveCredential, rejectCredential, getCredentialProofImages } from '../api/credentialApi.js';
 import {
   AlertCircle,
@@ -3433,23 +3433,14 @@ export function AdminB2bReviewPage() {
     const candidateCount = liveUsers.filter(u => (u.roles || '').toLowerCase().includes('candidate')).length;
     const partnerCount = liveUsers.filter(u => (u.roles || '').toLowerCase().includes('employer') || (u.roles || '').toLowerCase().includes('organizer')).length;
 
-    const activeStatusCount = liveUsers.filter(u => {
-      const rolesStr = (u.roles || '').toLowerCase();
-      const isPartner = rolesStr.includes('employer') || rolesStr.includes('organizer');
-      if (isPartner) {
-        return (u.companyStatus || '').toUpperCase() === 'APPROVED';
-      }
-      return (u.userStatus || '').toUpperCase() === 'ACTIVE' || !u.userStatus;
-    }).length;
-
-    const activePercentage = totalUsers > 0 ? Math.round((activeStatusCount / totalUsers) * 100) : 0;
-
     /* Hoàn tất hồ sơ và xuất portfolio chỉ có nghĩa với ứng viên: tỷ lệ tính trên số ứng viên đang sống. */
     const liveCandidates = liveUsers.filter(u => (u.roles || '').toLowerCase().includes('candidate'));
     const onboardedCount = liveCandidates.filter(u => u.onboardingCompleted === true).length;
     const exportedCount = liveCandidates.filter(u => u.portfolioExported === true).length;
     const pctOfCandidates = (n) => (liveCandidates.length > 0 ? Math.round((n / liveCandidates.length) * 1000) / 10 : 0);
+    const recentActiveCount = liveCandidates.filter(u => isRecentlyActive(u)).length;
     const progressCards = [
+      { label: `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày qua`, value: recentActiveCount, pct: pctOfCandidates(recentActiveCount), color: '#16a34a', bg: 'rgba(22, 163, 74, 0.08)', Icon: Activity },
       { label: 'Đã hoàn tất hồ sơ', value: onboardedCount, pct: pctOfCandidates(onboardedCount), color: '#0066cc', bg: 'rgba(0, 102, 204, 0.06)', Icon: CheckCircle2 },
       { label: 'Đã xuất portfolio', value: exportedCount, pct: pctOfCandidates(exportedCount), color: '#5e5ce6', bg: 'rgba(94, 92, 230, 0.08)', Icon: DownloadIcon },
     ];
@@ -3515,29 +3506,6 @@ export function AdminB2bReviewPage() {
               <span>Ứng viên: <strong>{candidateCount}</strong></span>
               <span>Đối tác: <strong>{partnerCount}</strong></span>
               <span>Quản trị viên: <strong>{adminCount}</strong></span>
-            </div>
-          </div>
-
-          {/* Card 3: Active Status Ratio */}
-          <div className="adm-card" style={{ padding: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Tỷ lệ hoạt động</span>
-                <h3 style={{ margin: '8px 0 0', fontSize: '32px', fontWeight: '600', color: '#16a34a' }}>{activePercentage}%</h3>
-              </div>
-              <div style={{
-                width: '46px', height: '46px', borderRadius: '50%',
-                background: 'rgba(22, 163, 74, 0.08)', color: '#16a34a',
-                display: 'flex', alignItems: 'center', justifyContent: 'center'
-              }}>
-                <Activity size={20} />
-              </div>
-            </div>
-            {/* Elegant horizontal mini bar */}
-            <div style={{ marginTop: '16px', borderTop: '1px solid var(--line)', paddingTop: '12px' }}>
-              <div style={{ height: '6px', background: 'var(--surface-soft)', borderRadius: '3px', width: '100%', overflow: 'hidden' }}>
-                <div style={{ height: '100%', background: '#16a34a', width: `${activePercentage}%`, borderRadius: '3px' }} />
-              </div>
             </div>
           </div>
 
@@ -3852,18 +3820,7 @@ export function AdminB2bReviewPage() {
               if (isPartner) avatarBg = 'linear-gradient(135deg, #d97706 0%, #ff7a1a 100%)'; // Partner gold
 
               // Status check
-              let statusText = 'Đang hoạt động';
-              let statusColor = '#16a34a'; // Emerald active
-              if (isPartner) {
-                const compStatus = (u.companyStatus || '').toUpperCase();
-                if (compStatus === 'PENDING') { statusText = 'Chờ duyệt đối tác'; statusColor = '#f59e0b'; }
-                else if (compStatus === 'REJECTED') { statusText = 'Bị từ chối'; statusColor = '#dc2626'; }
-                else if (compStatus !== 'APPROVED') { statusText = 'Chưa đăng ký đối tác'; statusColor = '#7a7a7a'; }
-              } else {
-                const userStat = (u.userStatus || '').toUpperCase();
-                if (userStat === 'FROZEN') { statusText = 'Tạm khóa'; statusColor = '#f59e0b'; }
-                else if (userStat === 'BANNED') { statusText = 'Bị khóa'; statusColor = '#dc2626'; }
-              }
+              const { text: statusText, color: statusColor } = userStatusInfo(u);
 
               // Checks for premium and student verify
               const isPremium = u.premiumUntil && new Date(u.premiumUntil) > new Date();
@@ -3982,18 +3939,7 @@ export function AdminB2bReviewPage() {
                   if (isCand) avatarBg = 'linear-gradient(135deg, #0066cc 0%, #2997ff 100%)';
                   if (isPartner) avatarBg = 'linear-gradient(135deg, #d97706 0%, #ff7a1a 100%)';
 
-                  let statusText = 'Đang hoạt động';
-                  let statusColor = '#16a34a';
-                  if (isPartner) {
-                    const compStatus = (u.companyStatus || '').toUpperCase();
-                    if (compStatus === 'PENDING') { statusText = 'Chờ duyệt'; statusColor = '#f59e0b'; }
-                    else if (compStatus === 'REJECTED') { statusText = 'Bị từ chối'; statusColor = '#dc2626'; }
-                    else if (compStatus !== 'APPROVED') { statusText = 'Chưa đối tác'; statusColor = '#7a7a7a'; }
-                  } else {
-                    const userStat = (u.userStatus || '').toUpperCase();
-                    if (userStat === 'FROZEN') { statusText = 'Tạm khóa'; statusColor = '#f59e0b'; }
-                    else if (userStat === 'BANNED') { statusText = 'Bị khóa'; statusColor = '#dc2626'; }
-                  }
+                  const { text: statusText, color: statusColor } = userStatusInfo(u, { short: true });
 
                   const isPremium = u.premiumUntil && new Date(u.premiumUntil) > new Date();
 
@@ -8598,18 +8544,7 @@ export function AdminB2bReviewPage() {
             if (isCand) avatarBg = 'linear-gradient(135deg, #0066cc 0%, #2997ff 100%)';
             if (isPartner) avatarBg = 'linear-gradient(135deg, #d97706 0%, #ff7a1a 100%)';
 
-            let statusText = 'Đang hoạt động';
-            let statusColor = '#16a34a';
-            if (isPartner) {
-              const compStatus = (selectedUserDetail.companyStatus || '').toUpperCase();
-              if (compStatus === 'PENDING') { statusText = 'Chờ duyệt đối tác'; statusColor = '#f59e0b'; }
-              else if (compStatus === 'REJECTED') { statusText = 'Bị từ chối'; statusColor = '#dc2626'; }
-              else if (compStatus !== 'APPROVED') { statusText = 'Chưa đăng ký đối tác'; statusColor = '#7a7a7a'; }
-            } else {
-              const userStat = (selectedUserDetail.userStatus || '').toUpperCase();
-              if (userStat === 'FROZEN') { statusText = 'Tạm khóa'; statusColor = '#f59e0b'; }
-              else if (userStat === 'BANNED') { statusText = 'Bị khóa'; statusColor = '#dc2626'; }
-            }
+            const { text: statusText, color: statusColor } = userStatusInfo(selectedUserDetail);
 
             return (
               <>
@@ -8748,9 +8683,9 @@ export function AdminB2bReviewPage() {
                         </div>
                       </div>
                       <div>
-                        <span style={{ fontSize: '11px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Đăng nhập cuối</span>
+                        <span style={{ fontSize: '11px', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Hoạt động gần nhất</span>
                         <div style={{ fontSize: '14px', fontWeight: '500', color: 'var(--ink)', marginTop: '4px' }}>
-                          {selectedUserDetail.lastLoginAt ? new Date(selectedUserDetail.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'}
+                          {selectedUserDetail.lastActiveDate ? selectedUserDetail.lastActiveDate.split('-').reverse().join('/') : 'Chưa ghi nhận'}
                         </div>
                       </div>
                     </div>
