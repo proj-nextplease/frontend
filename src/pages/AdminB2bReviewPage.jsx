@@ -1625,8 +1625,8 @@ function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 
 /**
  * Lịch sử chỉ số ứng viên theo ngày (tab Quản lý người dùng). Số liệu từ
  * admin_daily_metrics: backend chụp mỗi giờ, dòng của một ngày là lần chụp cuối
- * ngày đó. Những ngày trước lần chụp đầu tiên chỉ có số ước tính cho ứng viên và
- * xuất portfolio; hoàn tất hồ sơ và hoạt động không dựng lại được nên để trống.
+ * ngày đó. Những ngày trước lần chụp đầu tiên là số ước tính, dựng lại từ dấu vết
+ * có ngày giờ (xem AdminMetricsSnapshotService.backfillEstimates ở backend).
  */
 function MetricsHistorySection({ rows, error }) {
   const [today] = useState(() => vnDate(Date.now()));
@@ -1647,8 +1647,10 @@ function MetricsHistorySection({ rows, error }) {
   let note;
   if (!firstReal) {
     note = 'Chưa có lần chụp nào. Hệ thống tự ghi số liệu mỗi giờ sau khi bản backend mới chạy.';
-  } else if (metric === 'onboarded' || metric === 'active7d') {
-    note = `Bắt đầu ghi từ ${fmt(firstReal)}. Trước ngày này hệ thống không lưu thời điểm nên không có số.`;
+  } else if (metric === 'onboarded') {
+    note = `Trước ${fmt(firstReal)} là số dựng lại từ lịch sử cộng RS khi hoàn tất hồ sơ (ghi từ 17/06/2026); ai không có mốc này thì chưa được đếm.`;
+  } else if (metric === 'active7d') {
+    note = `Trước ${fmt(firstReal)} là số dựng lại từ nhiệm vụ "Ghé thăm mỗi ngày" (ghi từ 29/06/2026), cùng cách đếm với hiện tại.`;
   } else if (metric === 'exported') {
     note = `Trước ${fmt(firstReal)} là số ước tính tối thiểu, dựng lại từ ngày xuất portfolio gần nhất của mỗi người.`;
   } else {
