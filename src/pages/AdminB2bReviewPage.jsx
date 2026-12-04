@@ -3444,6 +3444,16 @@ export function AdminB2bReviewPage() {
 
     const activePercentage = totalUsers > 0 ? Math.round((activeStatusCount / totalUsers) * 100) : 0;
 
+    /* Hoàn tất hồ sơ và xuất portfolio chỉ có nghĩa với ứng viên: tỷ lệ tính trên số ứng viên đang sống. */
+    const liveCandidates = liveUsers.filter(u => (u.roles || '').toLowerCase().includes('candidate'));
+    const onboardedCount = liveCandidates.filter(u => u.onboardingCompleted === true).length;
+    const exportedCount = liveCandidates.filter(u => u.portfolioExported === true).length;
+    const pctOfCandidates = (n) => (liveCandidates.length > 0 ? Math.round((n / liveCandidates.length) * 1000) / 10 : 0);
+    const progressCards = [
+      { label: 'Đã hoàn tất hồ sơ', value: onboardedCount, pct: pctOfCandidates(onboardedCount), color: '#0066cc', bg: 'rgba(0, 102, 204, 0.06)', Icon: CheckCircle2 },
+      { label: 'Đã xuất portfolio', value: exportedCount, pct: pctOfCandidates(exportedCount), color: '#5e5ce6', bg: 'rgba(94, 92, 230, 0.08)', Icon: DownloadIcon },
+    ];
+
     /* Biểu đồ: tính từ chính danh sách đã tải. Đăng ký mới đếm cả tài khoản đã xoá
        (họ đã từng đăng ký); phân loại chỉ đếm tài khoản đang sống. */
     const signupDaily = signupsInRange(users, signupFrom, signupTo);
@@ -3530,6 +3540,35 @@ export function AdminB2bReviewPage() {
               </div>
             </div>
           </div>
+
+          {progressCards.map(({ label, value, pct, color, bg, Icon: CardIcon }) => {
+            const Icon = CardIcon;
+            return (
+            <div key={label} className="adm-card" style={{ padding: '24px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                <div>
+                  <span style={{ fontSize: '13px', fontWeight: '600', color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</span>
+                  <h3 style={{ margin: '8px 0 0', fontSize: '32px', fontWeight: '600', color: 'var(--ink)' }}>{value}</h3>
+                </div>
+                <div style={{
+                  width: '46px', height: '46px', borderRadius: '50%',
+                  background: bg, color,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center'
+                }}>
+                  <Icon size={20} />
+                </div>
+              </div>
+              <div style={{ marginTop: '16px', borderTop: '1px solid var(--line)', paddingTop: '12px' }}>
+                <div style={{ fontSize: '12px', color: 'var(--muted)', marginBottom: '8px' }}>
+                  <strong>{pct}%</strong> trên {liveCandidates.length} ứng viên
+                </div>
+                <div style={{ height: '6px', background: 'var(--surface-soft)', borderRadius: '3px', width: '100%', overflow: 'hidden' }}>
+                  <div style={{ height: '100%', background: color, width: `${pct}%`, borderRadius: '3px' }} />
+                </div>
+              </div>
+            </div>
+            );
+          })}
         </div>
 
         {/* Biểu đồ người dùng */}
