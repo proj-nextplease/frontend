@@ -18,6 +18,7 @@ import {
   getAdminSignups,
   getAdminSystem,
   getAdminUsers,
+  getAdminMetricsHistory,
   getAdminJobs,
   getAdminAuditLogs,
   getAdminFinance,
@@ -41,7 +42,7 @@ import { describeAuditLog, auditLogSearchText } from '../utils/auditLogText.js';
 import { EXPORT_RANGES, buildAuditSheets, exportFileName, filterByRange } from '../utils/auditLogExport.js';
 import { buildXlsx, downloadBlob } from '../utils/xlsxWriter.js';
 import { formatVnd } from '../utils/financeFormat.js';
-import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup, userStatusInfo, isRecentlyActive, ACTIVE_WINDOW_DAYS } from '../utils/adminUserStats.js';
+import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup, userStatusInfo, isRecentlyActive, ACTIVE_WINDOW_DAYS, HISTORY_METRICS, historyInRange, historyPoints, firstCapturedDate, historyDelta, historyCsv } from '../utils/adminUserStats.js';
 import { getAllVerificationSubmissions, approveCredential, rejectCredential, getCredentialProofImages } from '../api/credentialApi.js';
 import {
   AlertCircle,
@@ -1622,6 +1623,140 @@ function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 
 }
 
 /**
+ * Lịch sử chỉ số ứng viên theo ngày (tab Quản lý người dùng). Số liệu từ
+ * admin_daily_metrics: backend chụp mỗi giờ, dòng của một ngày là lần chụp cuối
+ * ngày đó. Những ngày trước lần chụp đầu tiên chỉ có số ước tính cho ứng viên và
+ * xuất portfolio; hoàn tất hồ sơ và hoạt động không dựng lại được nên để trống.
+ */
+function MetricsHistorySection({ rows, error }) {
+  const [today] = useState(() => vnDate(Date.now()));
+  const [metric, setMetric] = useState('onboarded');
+  const [from, setFrom] = useState(() => vnDate(Date.now() - 29 * 86400000));
+  const [to, setTo] = useState(today);
+  const [showAll, setShowAll] = useState(false);
+
+  const def = HISTORY_METRICS.find((m) => m.key === metric) || HISTORY_METRICS[0];
+  const inRange = historyInRange(rows, from, to);
+  const points = historyPoints(inRange, metric);
+  const firstReal = firstCapturedDate(rows);
+  const fmt = (d) => d.split('-').reverse().join('/');
+  const labelEvery = Math.max(1, Math.ceil(points.length / 10));
+  const newestFirst = inRange.map((r, i) => ({ r, i })).reverse();
+  const shownRows = showAll ? newestFirst : newestFirst.slice(0, 10);
+
+  let note;
+  if (!firstReal) {
+    note = 'Chưa có lần chụp nào. Hệ thống tự ghi số liệu mỗi giờ sau khi bản backend mới chạy.';
+  } else if (metric === 'onboarded' || metric === 'active7d') {
+    note = `Bắt đầu ghi từ ${fmt(firstReal)}. Trước ngày này hệ thống không lưu thời điểm nên không có số.`;
+  } else if (metric === 'exported') {
+    note = `Trước ${fmt(firstReal)} là số ước tính tối thiểu, dựng lại từ ngày xuất portfolio gần nhất của mỗi người.`;
+  } else {
+    note = `Trước ${fmt(firstReal)} là số ước tính: chỉ đếm tài khoản ứng viên còn tồn tại đến nay.`;
+  }
+
+  const downloadCsv = () => {
+    downloadBlob(new Blob([historyCsv(inRange)], { type: 'text/csv;charset=utf-8' }), `lich-su-chi-so_${from}_${to}.csv`);
+  };
+
+  const cols = [
+    { key: 'candidates', label: 'Ứng viên' },
+    { key: 'onboarded', label: 'Hoàn tất hồ sơ' },
+    { key: 'exported', label: 'Xuất portfolio' },
+    { key: 'active7d', label: `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày` },
+  ];
+
+  return (
+    <div className="adm-ov">
+      <p className="adm-section-label">Lịch sử chỉ số</p>
+      <div className="adm-card adm-fade-item">
+        <div className="adm-card-head adm-signup-head">
+          <div className="adm-hist-metrics">
+            {HISTORY_METRICS.map((m) => (
+              <button key={m.key} type="button" className={`adm-ga-range-btn ${metric === m.key ? 'active' : ''}`} onClick={() => setMetric(m.key)}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <div className="adm-signup-range">
+            <label>
+              Từ
+              <input type="date" value={from} max={to || today} onChange={(e) => e.target.value && setFrom(e.target.value)} />
+            </label>
+            <label>
+              Đến
+              <input type="date" value={to} min={from} max={today} onChange={(e) => e.target.value && setTo(e.target.value)} />
+            </label>
+            <button type="button" className="adm-ga-range-btn" onClick={downloadCsv} disabled={!inRange.length}>
+              <DownloadIcon size={14} /> CSV
+            </button>
+          </div>
+        </div>
+
+        {error ? (
+          <p className="adm-hist-note">Không tải được lịch sử chỉ số: {error}</p>
+        ) : rows === null ? (
+          <p className="adm-hist-note">Đang tải…</p>
+        ) : (
+          <>
+            {points.length > 0 ? (
+              <TrendChart
+                key={`${metric}-${from}-${to}`}
+                points={points}
+                color={def.color}
+                unit={def.unit}
+                labelEvery={labelEvery}
+              />
+            ) : (
+              <p className="adm-hist-note">Khoảng ngày này chưa có số liệu {def.label.toLowerCase()}.</p>
+            )}
+            <p className="adm-hist-note">{note}</p>
+
+            {inRange.length > 0 && (
+              <div className="adm-hist-table-wrap">
+                <table className="adm-hist-table">
+                  <thead>
+                    <tr>
+                      <th>Ngày</th>
+                      {cols.map((c) => <th key={c.key}>{c.label}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shownRows.map(({ r, i }) => (
+                      <tr key={r.date} className={r.isEstimate ? 'estimate' : ''}>
+                        <td>
+                          {fmt(r.date)}
+                          {r.isEstimate && <span className="adm-hist-tag">ước tính</span>}
+                        </td>
+                        {cols.map((c) => {
+                          const v = r[c.key];
+                          const d = historyDelta(inRange, i, c.key);
+                          return (
+                            <td key={c.key}>
+                              {v === null || v === undefined ? '—' : v}
+                              {d ? <span className={`adm-hist-delta ${d > 0 ? 'up' : 'down'}`}>{d > 0 ? '+' : ''}{d}</span> : null}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {newestFirst.length > 10 && (
+                  <button type="button" className="adm-ga-range-btn" onClick={() => setShowAll((v) => !v)}>
+                    {showAll ? 'Thu gọn' : `Xem cả ${newestFirst.length} ngày`}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
  * Real Astryx Skeleton placeholder for the admin content pane — replaces the
  * old blur-filter + top progress bar + floating glass pill treatment
  * (2026-07-06 feedback: use Skeleton, astryx.atmeta.com/components/Skeleton,
@@ -1776,6 +1911,8 @@ export function AdminB2bReviewPage() {
   const [filteredLogs, setFilteredLogs] = useState([]);
   const [searchLogQuery, setSearchLogQuery] = useState('');
   const [signupFrom, setSignupFrom] = useState(() => defaultSignupFrom());
+  const [metricsHistory, setMetricsHistory] = useState(null);
+  const [metricsHistoryError, setMetricsHistoryError] = useState(null);
   const [signupToday] = useState(() => vnDate(Date.now()));
   const [signupDay, setSignupDay] = useState(null);
   // Biểu đồ "Người dùng mới" ở Tổng quan: mặc định 30 ngày gần nhất
@@ -2056,6 +2193,11 @@ export function AdminB2bReviewPage() {
         const data = await getAdminUsers();
         if (isStale()) return;
         setUsers(data || []);
+        // Lịch sử chỉ số tải riêng: lỗi ở đây không được làm hỏng danh sách người dùng.
+        setMetricsHistoryError(null);
+        getAdminMetricsHistory()
+          .then((h) => { if (!isStale()) setMetricsHistory(h || []); })
+          .catch((e) => { if (!isStale()) setMetricsHistoryError(e.message || 'Lỗi không xác định'); });
       } else if (tabKey === 'B2B_REVIEWS') {
         const wanted = b2bSubTab;
         const data = wanted === 'approved'
@@ -3538,6 +3680,8 @@ export function AdminB2bReviewPage() {
             );
           })}
         </div>
+
+        <MetricsHistorySection rows={metricsHistory} error={metricsHistoryError} />
 
         {/* Biểu đồ người dùng */}
         <div className="adm-ov">

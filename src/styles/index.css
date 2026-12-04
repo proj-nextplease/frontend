@@ -19269,6 +19269,19 @@ html:has(.vp-page), body:has(.vp-page), .app-shell:has(.vp-page) { background: #
 .adm-signup-range { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap; }
 .adm-signup-range label { display:inline-flex; align-items:center; gap:6px; font-size:.82rem; font-weight:700; color:var(--muted); }
 .adm-signup-range input[type="date"] { border:1px solid var(--line); border-radius:9px; padding:6px 9px; font:inherit; font-weight:600; color:var(--ink); background:var(--card-bg-strong); }
+/* Lịch sử chỉ số (tab Quản lý người dùng) */
+.adm-hist-metrics { display:inline-flex; gap:4px; flex-wrap:wrap; }
+.adm-hist-note { margin:10px 0 0; font-size:.82rem; color:var(--muted); }
+.adm-hist-table-wrap { margin-top:14px; border-top:1px solid var(--line); padding-top:10px; overflow-x:auto; }
+.adm-hist-table { width:100%; border-collapse:collapse; font-size:.86rem; font-variant-numeric:tabular-nums; }
+.adm-hist-table th { text-align:left; font-weight:700; color:var(--muted); font-size:.78rem; padding:8px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+.adm-hist-table td { padding:8px 10px; border-bottom:1px solid var(--line); color:var(--ink); white-space:nowrap; }
+.adm-hist-table tr.estimate td { color:var(--muted); }
+.adm-hist-tag { margin-left:8px; font-size:.72rem; font-weight:700; padding:2px 7px; border-radius:999px; background:var(--surface-soft); color:var(--muted); }
+.adm-hist-delta { margin-left:6px; font-size:.75rem; font-weight:700; }
+.adm-hist-delta.up { color:#16a34a; }
+.adm-hist-delta.down { color:#dc2626; }
+.adm-hist-table-wrap .adm-ga-range-btn { margin-top:8px; }
 .adm-signup-day { margin-top:14px; border-top:1px solid var(--line); padding-top:14px; }
 .adm-signup-day-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; color:var(--ink); font-size:.92rem; }
 .adm-signup-day-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:4px; max-height:320px; overflow:auto; }

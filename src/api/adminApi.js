@@ -24,6 +24,15 @@ export async function getAdminUsers() {
   return response.data.data;
 }
 
+/** Số liệu ứng viên theo từng ngày, cũ đến mới (admin_daily_metrics). */
+export async function getAdminMetricsHistory() {
+  const response = await httpClient.get('/admin/dashboard/metrics-history');
+  if (!response.data?.success) {
+    throw new Error(response.data?.message || 'Không thể tải lịch sử chỉ số.');
+  }
+  return response.data.data;
+}
+
 export async function getAdminJobs() {
   const response = await httpClient.get('/admin/dashboard/jobs');
   if (!response.data?.success) {

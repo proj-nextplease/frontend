@@ -143,3 +143,46 @@ export function countBy(users, keyFn) {
     .map(([key, count]) => ({ key, count }))
     .sort((a, b) => b.count - a.count || String(a.key).localeCompare(String(b.key)));
 }
+
+/* ---- Lịch sử chỉ số (GET /admin/dashboard/metrics-history) ---- */
+
+export const HISTORY_METRICS = [
+  { key: 'onboarded', label: 'Hoàn tất hồ sơ', unit: 'ứng viên đã hoàn tất hồ sơ', color: '#0066cc' },
+  { key: 'exported', label: 'Xuất portfolio', unit: 'ứng viên đã xuất portfolio', color: '#5e5ce6' },
+  { key: 'active7d', label: `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày`, unit: `ứng viên hoạt động trong ${ACTIVE_WINDOW_DAYS} ngày`, color: '#16a34a' },
+  { key: 'candidates', label: 'Ứng viên', unit: 'ứng viên', color: '#475569' },
+];
+
+/** Các dòng trong khoảng [from, to] ('YYYY-MM-DD'), cũ đến mới. */
+export function historyInRange(rows, from, to) {
+  return (rows || []).filter((r) => (!from || r.date >= from) && (!to || r.date <= to));
+}
+
+/** Điểm cho biểu đồ: bỏ ngày chưa có số của chỉ số này (null), không vẽ thành 0. */
+export function historyPoints(rows, key) {
+  return rows.filter((r) => r[key] !== null && r[key] !== undefined).map((r) => ({ date: r.date, count: r[key] }));
+}
+
+/** Ngày đầu tiên có số chụp thật (không phải ước tính); null nếu chưa có. */
+export function firstCapturedDate(rows) {
+  const r = (rows || []).find((x) => !x.isEstimate);
+  return r ? r.date : null;
+}
+
+/** Chênh lệch với ngày liền trước trong danh sách; null nếu một trong hai không có số. */
+export function historyDelta(rows, index, key) {
+  if (index <= 0) return null;
+  const cur = rows[index][key];
+  const prev = rows[index - 1][key];
+  if (cur === null || cur === undefined || prev === null || prev === undefined) return null;
+  return cur - prev;
+}
+
+/** CSV (có BOM để Excel đọc đúng tiếng Việt). */
+export function historyCsv(rows) {
+  const head = ['Ngày', 'Ứng viên', 'Hoàn tất hồ sơ', 'Đã xuất portfolio', `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày`, 'Loại số liệu'];
+  const cell = (v) => (v === null || v === undefined ? '' : String(v));
+  const lines = rows.map((r) => [r.date, cell(r.candidates), cell(r.onboarded), cell(r.exported), cell(r.active7d),
+    r.isEstimate ? 'Ước tính' : 'Chụp hằng ngày'].join(','));
+  return '\uFEFF' + [head.join(','), ...lines].join('\r\n');
+}
