@@ -149,8 +149,6 @@ export function countBy(users, keyFn) {
 export const HISTORY_METRICS = [
   { key: 'onboarded', label: 'Hoàn tất hồ sơ', unit: 'ứng viên đã hoàn tất hồ sơ', color: '#0066cc' },
   { key: 'exported', label: 'Xuất portfolio', unit: 'ứng viên đã xuất portfolio', color: '#5e5ce6' },
-  { key: 'active7d', label: `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày`, unit: `ứng viên hoạt động trong ${ACTIVE_WINDOW_DAYS} ngày`, color: '#16a34a' },
-  { key: 'candidates', label: 'Ứng viên', unit: 'ứng viên', color: '#475569' },
 ];
 
 /** Các dòng trong khoảng [from, to] ('YYYY-MM-DD'), cũ đến mới. */
@@ -161,12 +159,6 @@ export function historyInRange(rows, from, to) {
 /** Điểm cho biểu đồ: bỏ ngày chưa có số của chỉ số này (null), không vẽ thành 0. */
 export function historyPoints(rows, key) {
   return rows.filter((r) => r[key] !== null && r[key] !== undefined).map((r) => ({ date: r.date, count: r[key] }));
-}
-
-/** Ngày đầu tiên có số chụp thật (không phải ước tính); null nếu chưa có. */
-export function firstCapturedDate(rows) {
-  const r = (rows || []).find((x) => !x.isEstimate);
-  return r ? r.date : null;
 }
 
 /** Chênh lệch với ngày liền trước trong danh sách; null nếu một trong hai không có số. */
@@ -180,9 +172,8 @@ export function historyDelta(rows, index, key) {
 
 /** CSV (có BOM để Excel đọc đúng tiếng Việt). */
 export function historyCsv(rows) {
-  const head = ['Ngày', 'Ứng viên', 'Hoàn tất hồ sơ', 'Đã xuất portfolio', `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày`, 'Loại số liệu'];
+  const head = ['Ngày', ...HISTORY_METRICS.map((m) => m.label)];
   const cell = (v) => (v === null || v === undefined ? '' : String(v));
-  const lines = rows.map((r) => [r.date, cell(r.candidates), cell(r.onboarded), cell(r.exported), cell(r.active7d),
-    r.isEstimate ? 'Ước tính' : 'Chụp hằng ngày'].join(','));
+  const lines = rows.map((r) => [r.date, ...HISTORY_METRICS.map((m) => cell(r[m.key]))].join(','));
   return '\uFEFF' + [head.join(','), ...lines].join('\r\n');
 }

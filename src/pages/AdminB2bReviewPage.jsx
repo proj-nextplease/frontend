@@ -42,7 +42,7 @@ import { describeAuditLog, auditLogSearchText } from '../utils/auditLogText.js';
 import { EXPORT_RANGES, buildAuditSheets, exportFileName, filterByRange } from '../utils/auditLogExport.js';
 import { buildXlsx, downloadBlob } from '../utils/xlsxWriter.js';
 import { formatVnd } from '../utils/financeFormat.js';
-import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup, userStatusInfo, isRecentlyActive, ACTIVE_WINDOW_DAYS, HISTORY_METRICS, historyInRange, historyPoints, firstCapturedDate, historyDelta, historyCsv } from '../utils/adminUserStats.js';
+import { signupsInRange, defaultSignupFrom, vnDate, isDeleted, monthlySignups, countBy, userGroup, userStatusInfo, isRecentlyActive, ACTIVE_WINDOW_DAYS, HISTORY_METRICS, historyInRange, historyPoints, historyDelta, historyCsv } from '../utils/adminUserStats.js';
 import { getAllVerificationSubmissions, approveCredential, rejectCredential, getCredentialProofImages } from '../api/credentialApi.js';
 import {
   AlertCircle,
@@ -1625,8 +1625,8 @@ function TrendChart({ points, height = 210, color = '#0066cc', deltaPct, unit = 
 /**
  * Lịch sử chỉ số ứng viên theo ngày (tab Quản lý người dùng). Số liệu từ
  * admin_daily_metrics: backend chụp mỗi giờ, dòng của một ngày là lần chụp cuối
- * ngày đó. Những ngày trước lần chụp đầu tiên là số ước tính, dựng lại từ dấu vết
- * có ngày giờ (xem AdminMetricsSnapshotService.backfillEstimates ở backend).
+ * ngày đó; những ngày trước được backend dựng lại từ dấu vết có ngày giờ
+ * (AdminMetricsSnapshotService.backfillEstimates). Chỉ hiện hoàn tất hồ sơ và xuất portfolio.
  */
 function MetricsHistorySection({ rows, error }) {
   const [today] = useState(() => vnDate(Date.now()));
@@ -1638,35 +1638,16 @@ function MetricsHistorySection({ rows, error }) {
   const def = HISTORY_METRICS.find((m) => m.key === metric) || HISTORY_METRICS[0];
   const inRange = historyInRange(rows, from, to);
   const points = historyPoints(inRange, metric);
-  const firstReal = firstCapturedDate(rows);
   const fmt = (d) => d.split('-').reverse().join('/');
   const labelEvery = Math.max(1, Math.ceil(points.length / 10));
   const newestFirst = inRange.map((r, i) => ({ r, i })).reverse();
   const shownRows = showAll ? newestFirst : newestFirst.slice(0, 10);
 
-  let note;
-  if (!firstReal) {
-    note = 'Chưa có lần chụp nào. Hệ thống tự ghi số liệu mỗi giờ sau khi bản backend mới chạy.';
-  } else if (metric === 'onboarded') {
-    note = `Trước ${fmt(firstReal)} là số dựng lại từ lịch sử cộng RS khi hoàn tất hồ sơ (ghi từ 17/06/2026); ai không có mốc này thì chưa được đếm.`;
-  } else if (metric === 'active7d') {
-    note = `Trước ${fmt(firstReal)} là số dựng lại từ nhiệm vụ "Ghé thăm mỗi ngày" (ghi từ 29/06/2026), cùng cách đếm với hiện tại.`;
-  } else if (metric === 'exported') {
-    note = `Trước ${fmt(firstReal)} là số ước tính tối thiểu, dựng lại từ ngày xuất portfolio gần nhất của mỗi người.`;
-  } else {
-    note = `Trước ${fmt(firstReal)} là số ước tính: chỉ đếm tài khoản ứng viên còn tồn tại đến nay.`;
-  }
-
   const downloadCsv = () => {
     downloadBlob(new Blob([historyCsv(inRange)], { type: 'text/csv;charset=utf-8' }), `lich-su-chi-so_${from}_${to}.csv`);
   };
 
-  const cols = [
-    { key: 'candidates', label: 'Ứng viên' },
-    { key: 'onboarded', label: 'Hoàn tất hồ sơ' },
-    { key: 'exported', label: 'Xuất portfolio' },
-    { key: 'active7d', label: `Hoạt động ${ACTIVE_WINDOW_DAYS} ngày` },
-  ];
+  const cols = HISTORY_METRICS;
 
   return (
     <div className="adm-ov">
@@ -1712,7 +1693,6 @@ function MetricsHistorySection({ rows, error }) {
             ) : (
               <p className="adm-hist-note">Khoảng ngày này chưa có số liệu {def.label.toLowerCase()}.</p>
             )}
-            <p className="adm-hist-note">{note}</p>
 
             {inRange.length > 0 && (
               <div className="adm-hist-table-wrap">
@@ -1725,11 +1705,8 @@ function MetricsHistorySection({ rows, error }) {
                   </thead>
                   <tbody>
                     {shownRows.map(({ r, i }) => (
-                      <tr key={r.date} className={r.isEstimate ? 'estimate' : ''}>
-                        <td>
-                          {fmt(r.date)}
-                          {r.isEstimate && <span className="adm-hist-tag">ước tính</span>}
-                        </td>
+                      <tr key={r.date}>
+                        <td>{fmt(r.date)}</td>
                         {cols.map((c) => {
                           const v = r[c.key];
                           const d = historyDelta(inRange, i, c.key);
